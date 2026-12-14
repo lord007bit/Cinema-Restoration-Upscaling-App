@@ -38,10 +38,11 @@ jobs:
       - name: cargo check (all targets)
         shell: bash
         run: |
+          set +e
           set -o pipefail
           STATUS=0
           cargo check --manifest-path src-tauri/Cargo.toml --all-targets --message-format short 2>&1 | tee cargo-check.log || STATUS=$?
-          grep -E "error(\[|:) " cargo-check.log | head -10 | while IFS= read -r line; do
+          grep -E "error(\[[0-9A-Z]+\])?: " cargo-check.log | head -10 | while IFS= read -r line; do
             echo "::error title=cargo check (windows)::$line"
           done
           NOTICE=$(head -c 900 cargo-check.log | tr '\n' '~')
@@ -51,11 +52,12 @@ jobs:
       - name: cargo test (unit)
         shell: bash
         run: |
+          set +e
           set -o pipefail
           STATUS=0
           cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee cargo-test.log || STATUS=$?
           if [ "$STATUS" != "0" ]; then
-            grep -E "^(error|test .* FAILED|failures:)" cargo-test.log | head -12 | while IFS= read -r line; do
+            grep -E "(^|: )(error|failures:)|test .* FAILED" cargo-test.log | head -12 | while IFS= read -r line; do
               echo "::error title=cargo test (windows)::$line"
             done
           fi
@@ -68,11 +70,12 @@ jobs:
       - name: cargo run --bin smoke (30s × all presets)
         shell: bash
         run: |
+          set +e
           set -o pipefail
           STATUS=0
           cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | tee smoke.log || STATUS=$?
           if [ "$STATUS" != "0" ]; then
-            grep -E "^\[FAIL\]|^error|panicked" smoke.log | head -12 | while IFS= read -r line; do
+            grep -E "\[FAIL\]|error|panicked" smoke.log | head -12 | while IFS= read -r line; do
               echo "::error title=smoke (windows)::$line"
             done
           fi
@@ -109,10 +112,11 @@ jobs:
 
       - name: cargo check (all targets)
         run: |
+          set +e
           set -o pipefail
           STATUS=0
           cargo check --manifest-path src-tauri/Cargo.toml --all-targets --message-format short 2>&1 | tee cargo-check.log || STATUS=$?
-          grep -E "error(\[|:) " cargo-check.log | head -10 | while IFS= read -r line; do
+          grep -E "error(\[[0-9A-Z]+\])?: " cargo-check.log | head -10 | while IFS= read -r line; do
             echo "::error title=cargo check::$line"
           done
           NOTICE=$(head -c 900 cargo-check.log | tr '\n' '~')
@@ -121,11 +125,12 @@ jobs:
           exit $STATUS
       - name: cargo test (unit)
         run: |
+          set +e
           set -o pipefail
           STATUS=0
           cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee cargo-test.log || STATUS=$?
           if [ "$STATUS" != "0" ]; then
-            grep -E "^(error|test .* FAILED|failures:)" cargo-test.log | head -12 | while IFS= read -r line; do
+            grep -E "(^|: )(error|failures:)|test .* FAILED" cargo-test.log | head -12 | while IFS= read -r line; do
               echo "::error title=cargo test (linux)::$line"
             done
           fi
@@ -133,11 +138,12 @@ jobs:
 
       - name: cargo run --bin smoke (30s × all presets)
         run: |
+          set +e
           set -o pipefail
           STATUS=0
           cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | tee smoke.log || STATUS=$?
           if [ "$STATUS" != "0" ]; then
-            grep -E "^\[FAIL\]|^error|panicked" smoke.log | head -12 | while IFS= read -r line; do
+            grep -E "\[FAIL\]|error|panicked" smoke.log | head -12 | while IFS= read -r line; do
               echo "::error title=smoke (linux)::$line"
             done
           fi
