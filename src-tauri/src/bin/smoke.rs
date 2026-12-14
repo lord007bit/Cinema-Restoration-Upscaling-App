@@ -86,6 +86,11 @@ fn main() {
             .status()
             .expect("spawn fixture ffmpeg");
         assert!(status.success(), "fixture generation failed");
+        assert!(
+            src.exists(),
+            "fixture file was not created — is {} a real ffmpeg?",
+            ffmpeg.display()
+        );
     }
     println!("\nfixture: {}", src.display());
 
