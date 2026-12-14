@@ -1,6 +1,10 @@
 # FilmSutra CI — compile-checks the Rust backend (Tauri v2), builds the
 # frontend, runs unit tests (filtergraph §4.4 math, VBV §4.5, telemetry) and
 # the Phase 2 30-second preset smoke test against a runner-provided FFmpeg.
+#
+# Note: failed step logs are only readable in the GitHub UI; this workflow
+# ALSO re-emits the first error lines as workflow annotations
+# (::error::…) so tooling can read them via the Checks API.
 name: ci
 
 on:
@@ -32,20 +36,50 @@ jobs:
           workspaces: src-tauri -> target
 
       - name: cargo check (all targets)
-        shell: pwsh
-        run: cargo check --manifest-path src-tauri/Cargo.toml --all-targets
+        shell: bash
+        run: |
+          set -o pipefail
+          STATUS=0
+          cargo check --manifest-path src-tauri/Cargo.toml --all-targets 2>&1 | tee cargo-check.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "^error(\[|:)" cargo-check.log | head -12 | while IFS= read -r line; do
+              echo "::error title=cargo check (windows)::$line"
+            done
+            grep -B1 -A6 -m1 -E "^error(\[|:)" cargo-check.log | head -10 | while IFS= read -r line; do
+              echo "::notice title=first error context::$line"
+            done
+          fi
+          exit $STATUS
 
       - name: cargo test (unit)
-        shell: pwsh
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        shell: bash
+        run: |
+          set -o pipefail
+          STATUS=0
+          cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee cargo-test.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "^(error|test .* FAILED|failures:)" cargo-test.log | head -12 | while IFS= read -r line; do
+              echo "::error title=cargo test (windows)::$line"
+            done
+          fi
+          exit $STATUS
 
       - name: FFmpeg (smoke)
         shell: pwsh
         run: choco install ffmpeg -y --no-progress
 
       - name: cargo run --bin smoke (30s × all presets)
-        shell: pwsh
-        run: cargo run --manifest-path src-tauri/Cargo.toml --bin smoke
+        shell: bash
+        run: |
+          set -o pipefail
+          STATUS=0
+          cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | tee smoke.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "^\[FAIL\]|^error|panicked" smoke.log | head -12 | while IFS= read -r line; do
+              echo "::error title=smoke (windows)::$line"
+            done
+          fi
+          exit $STATUS
 
   linux:
     name: Linux (compile + unit + smoke)
@@ -77,10 +111,40 @@ jobs:
           workspaces: src-tauri -> target
 
       - name: cargo check (all targets)
-        run: cargo check --manifest-path src-tauri/Cargo.toml --all-targets
+        run: |
+          set -o pipefail
+          STATUS=0
+          cargo check --manifest-path src-tauri/Cargo.toml --all-targets 2>&1 | tee cargo-check.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "^error(\[|:)" cargo-check.log | head -12 | while IFS= read -r line; do
+              echo "::error title=cargo check (linux)::$line"
+            done
+            grep -B1 -A6 -m1 -E "^error(\[|:)" cargo-check.log | head -10 | while IFS= read -r line; do
+              echo "::notice title=first error context::$line"
+            done
+          fi
+          exit $STATUS
 
       - name: cargo test (unit)
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: |
+          set -o pipefail
+          STATUS=0
+          cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee cargo-test.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "^(error|test .* FAILED|failures:)" cargo-test.log | head -12 | while IFS= read -r line; do
+              echo "::error title=cargo test (linux)::$line"
+            done
+          fi
+          exit $STATUS
 
       - name: cargo run --bin smoke (30s × all presets)
-        run: cargo run --manifest-path src-tauri/Cargo.toml --bin smoke
+        run: |
+          set -o pipefail
+          STATUS=0
+          cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | tee smoke.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "^\[FAIL\]|^error|panicked" smoke.log | head -12 | while IFS= read -r line; do
+              echo "::error title=smoke (linux)::$line"
+            done
+          fi
+          exit $STATUS
