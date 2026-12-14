@@ -40,13 +40,14 @@ jobs:
         run: |
           set +e
           set -o pipefail
+          export CARGO_TERM_COLOR=never
           STATUS=0
-          cargo check --manifest-path src-tauri/Cargo.toml --all-targets --message-format short 2>&1 | tee cargo-check.log || STATUS=$?
+          cargo check --manifest-path src-tauri/Cargo.toml --all-targets --message-format short 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee cargo-check.log || STATUS=$?
           grep -E "error(\[[0-9A-Z]+\])?: " cargo-check.log | head -10 | while IFS= read -r line; do
             echo "::error title=cargo check (windows)::$line"
           done
-          NOTICE=$(head -c 900 cargo-check.log | tr '\n' '~')
-          echo "::notice title=cargo-check output head::$NOTICE"
+          NOTICE=$(tail -c 1400 cargo-check.log | tr '\n' '~')
+          echo "::notice title=cargo-check output tail::$NOTICE"
           echo "::notice title=exit status::$STATUS"
           exit $STATUS
       - name: cargo test (unit)
@@ -54,8 +55,9 @@ jobs:
         run: |
           set +e
           set -o pipefail
+          export CARGO_TERM_COLOR=never
           STATUS=0
-          cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee cargo-test.log || STATUS=$?
+          cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee cargo-test.log || STATUS=$?
           if [ "$STATUS" != "0" ]; then
             grep -E "(^|: )(error|failures:)|test .* FAILED" cargo-test.log | head -12 | while IFS= read -r line; do
               echo "::error title=cargo test (windows)::$line"
@@ -72,8 +74,9 @@ jobs:
         run: |
           set +e
           set -o pipefail
+          export CARGO_TERM_COLOR=never
           STATUS=0
-          cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | tee smoke.log || STATUS=$?
+          cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee smoke.log || STATUS=$?
           if [ "$STATUS" != "0" ]; then
             grep -E "\[FAIL\]|error|panicked" smoke.log | head -12 | while IFS= read -r line; do
               echo "::error title=smoke (windows)::$line"
@@ -114,21 +117,23 @@ jobs:
         run: |
           set +e
           set -o pipefail
+          export CARGO_TERM_COLOR=never
           STATUS=0
-          cargo check --manifest-path src-tauri/Cargo.toml --all-targets --message-format short 2>&1 | tee cargo-check.log || STATUS=$?
+          cargo check --manifest-path src-tauri/Cargo.toml --all-targets --message-format short 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee cargo-check.log || STATUS=$?
           grep -E "error(\[[0-9A-Z]+\])?: " cargo-check.log | head -10 | while IFS= read -r line; do
             echo "::error title=cargo check::$line"
           done
-          NOTICE=$(head -c 900 cargo-check.log | tr '\n' '~')
-          echo "::notice title=cargo-check output head::$NOTICE"
+          NOTICE=$(tail -c 1400 cargo-check.log | tr '\n' '~')
+          echo "::notice title=cargo-check output tail::$NOTICE"
           echo "::notice title=exit status::$STATUS"
           exit $STATUS
       - name: cargo test (unit)
         run: |
           set +e
           set -o pipefail
+          export CARGO_TERM_COLOR=never
           STATUS=0
-          cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee cargo-test.log || STATUS=$?
+          cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee cargo-test.log || STATUS=$?
           if [ "$STATUS" != "0" ]; then
             grep -E "(^|: )(error|failures:)|test .* FAILED" cargo-test.log | head -12 | while IFS= read -r line; do
               echo "::error title=cargo test (linux)::$line"
@@ -140,8 +145,9 @@ jobs:
         run: |
           set +e
           set -o pipefail
+          export CARGO_TERM_COLOR=never
           STATUS=0
-          cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | tee smoke.log || STATUS=$?
+          cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee smoke.log || STATUS=$?
           if [ "$STATUS" != "0" ]; then
             grep -E "\[FAIL\]|error|panicked" smoke.log | head -12 | while IFS= read -r line; do
               echo "::error title=smoke (linux)::$line"
