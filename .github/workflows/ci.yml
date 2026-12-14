@@ -91,6 +91,9 @@ jobs:
           set +e
           set -o pipefail
           export CARGO_TERM_COLOR=never
+          export FILMSUTRA_FFMPEG=$(command -v ffmpeg)
+          export FILMSUTRA_FFPROBE=$(command -v ffprobe)
+          echo "ffmpeg=$FILMSUTRA_FFMPEG ffprobe=$FILMSUTRA_FFPROBE"
           STATUS=0
           cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee smoke.log || STATUS=$?
           if [ "$STATUS" != "0" ]; then
@@ -178,6 +181,9 @@ jobs:
           set +e
           set -o pipefail
           export CARGO_TERM_COLOR=never
+          export FILMSUTRA_FFMPEG=$(command -v ffmpeg)
+          export FILMSUTRA_FFPROBE=$(command -v ffprobe)
+          echo "ffmpeg=$FILMSUTRA_FFMPEG ffprobe=$FILMSUTRA_FFPROBE"
           STATUS=0
           cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee smoke.log || STATUS=$?
           if [ "$STATUS" != "0" ]; then
