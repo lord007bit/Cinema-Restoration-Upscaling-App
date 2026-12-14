@@ -109,7 +109,6 @@ struct RawTags {
 
 #[derive(Debug, Deserialize)]
 struct RawStream {
-    #[serde(default)]
     #[serde(default, deserialize_with = "lenient_opt_i64")]
     index: Option<i64>,
     #[serde(default)]
@@ -132,10 +131,8 @@ struct RawStream {
     pix_fmt: Option<String>,
     #[serde(default)]
     color_transfer: Option<String>,
-    #[serde(default)]
     #[serde(default, deserialize_with = "lenient_opt_i64")]
     bit_rate: Option<i64>,
-    #[serde(default)]
     #[serde(default, deserialize_with = "lenient_opt_i64")]
     channels: Option<i64>,
     #[serde(default)]
