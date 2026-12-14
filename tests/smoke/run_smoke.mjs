@@ -40,8 +40,8 @@ const record = (name, ok, detail = "") => {
   console.log(`[${ok ? "PASS" : "FAIL"}] ${name}${detail ? ` — ${detail}` : ""}`);
 };
 
-const run = (bin, args) =>
-  spawnSync(bin, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+const run = (bin, args, opts = {}) =>
+  spawnSync(bin, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...opts });
 
 // ---------- §4.4 scaling math (mirrors filtergraph.rs::scale_to_target) ----------
 function parseFraction(s) {
@@ -289,14 +289,21 @@ for (const preset of PRESETS) {
   const out = join(outDir, `${preset.id}.mkv`);
 
   const encStart = Date.now();
+  // GPU path: explicit device handoff (PLAN §4.3/fix 3) + cwd = shaders dir
+  // so bare shader filenames resolve (PLAN §3.4). src/out are absolute already.
+  const hwArgs = useGpu
+    ? ["-init_hw_device", "vulkan=vk:0", "-filter_hw_device", "vk"]
+    : [];
+  const encOpts = useGpu ? { cwd: join(root, "src-tauri/resources/shaders") } : {};
   const r = run(ffmpeg, [
+    ...hwArgs,
     "-hide_banner", "-t", "30", "-i", src,
     "-map", "0:v:0", "-vf", chain,
     "-c:v", selected ?? "libx264",
     ...encoderFlags(selected ?? "libx264", vbv, TIER_BALANCED),
     "-pix_fmt", "yuv420p", "-r", v.r_frame_rate, "-an",
     "-f", "matroska", "-y", out,
-  ]);
+  ], encOpts);
   const secs = ((Date.now() - encStart) / 1000).toFixed(1);
   if (r.status !== 0) {
     record(`encode ${preset.id}`, false, `exit ${r.status}: ${r.stderr.split("\n").slice(-3).join(" | ")}`);
