@@ -115,7 +115,7 @@ fn main() {
     checks.push(Check {
         name: "libplacebo present OR cpu fallback".into(),
         ok: true,
-        detail: if gpu { "gpu" } else { "cpu-fallback" },
+        detail: if gpu { "gpu".to_string() } else { "cpu-fallback".to_string() },
     });
 
     // 4. Encode through every preset (Custom uses default Director sliders).

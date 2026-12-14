@@ -59,9 +59,15 @@ jobs:
           export CARGO_TERM_COLOR=never
           STATUS=0
           cargo check --manifest-path src-tauri/Cargo.toml --all-targets --message-format short 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee cargo-check.log || STATUS=$?
-          grep -E "error(\[[0-9A-Z]+\])?: " cargo-check.log | head -10 | while IFS= read -r line; do
+          grep -E "error(\[[0-9A-Z]+\])?: |panicked|note: " cargo-check.log | head -10 | while IFS= read -r line; do
             echo "::error title=cargo check (windows)::$line"
           done
+          if [ "$STATUS" != "0" ]; then
+            cargo check --manifest-path src-tauri/Cargo.toml --all-targets --color never 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' >> cargo-check.log
+            grep -E "panicked|error: |error\[" cargo-check.log | tail -20 | while IFS= read -r line; do
+              echo "::error title=cargo check detail::$line"
+            done
+          fi
           NOTICE=$(tail -c 1400 cargo-check.log | tr '\n' '~')
           echo "::notice title=cargo-check output tail::$NOTICE"
           echo "::notice title=exit status::$STATUS"
@@ -155,9 +161,15 @@ jobs:
           export CARGO_TERM_COLOR=never
           STATUS=0
           cargo check --manifest-path src-tauri/Cargo.toml --all-targets --message-format short 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee cargo-check.log || STATUS=$?
-          grep -E "error(\[[0-9A-Z]+\])?: " cargo-check.log | head -10 | while IFS= read -r line; do
+          grep -E "error(\[[0-9A-Z]+\])?: |panicked|note: " cargo-check.log | head -10 | while IFS= read -r line; do
             echo "::error title=cargo check::$line"
           done
+          if [ "$STATUS" != "0" ]; then
+            cargo check --manifest-path src-tauri/Cargo.toml --all-targets --color never 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' >> cargo-check.log
+            grep -E "panicked|error: |error\[" cargo-check.log | tail -20 | while IFS= read -r line; do
+              echo "::error title=cargo check detail::$line"
+            done
+          fi
           NOTICE=$(tail -c 1400 cargo-check.log | tr '\n' '~')
           echo "::notice title=cargo-check output tail::$NOTICE"
           echo "::notice title=exit status::$STATUS"
