@@ -84,6 +84,9 @@ jobs:
             grep -E "(^|: )(error|failures:)|test .* FAILED" cargo-test.log | head -12 | while IFS= read -r line; do
               echo "::error title=cargo test (windows)::$line"
             done
+            awk '/panicked/{p=1; print "::error title=panic payload::$0"; next} p{print "::error title=panic payload::$0"; p=0}' cargo-test.log | head -6
+            NOTICE=$(tail -c 1200 cargo-test.log | tr '\n' '~')
+            echo "::notice title=cargo-test output tail::$NOTICE"
           fi
           exit $STATUS
 
@@ -97,8 +100,8 @@ jobs:
           set +e
           set -o pipefail
           export CARGO_TERM_COLOR=never
-          export FILMSUTRA_FFMPEG=$(command -v ffmpeg)
-          export FILMSUTRA_FFPROBE=$(command -v ffprobe)
+          export FILMSUTRA_FFMPEG="$(command -v ffmpeg.exe || command -v ffmpeg || true)"
+          export FILMSUTRA_FFPROBE="$(command -v ffprobe.exe || command -v ffprobe || true)"
           echo "ffmpeg=$FILMSUTRA_FFMPEG ffprobe=$FILMSUTRA_FFPROBE"
           STATUS=0
           cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee smoke.log || STATUS=$?
@@ -106,6 +109,9 @@ jobs:
             grep -E "\[FAIL\]|error|panicked" smoke.log | head -12 | while IFS= read -r line; do
               echo "::error title=smoke (windows)::$line"
             done
+            awk '/panicked/{p=1; print "::error title=panic payload::$0"; next} p{print "::error title=panic payload::$0"; p=0}' smoke.log | head -6
+            NOTICE=$(tail -c 1500 smoke.log | tr '\n' '~')
+            echo "::notice title=smoke output tail::$NOTICE"
           fi
           exit $STATUS
 
@@ -185,6 +191,9 @@ jobs:
             grep -E "(^|: )(error|failures:)|test .* FAILED" cargo-test.log | head -12 | while IFS= read -r line; do
               echo "::error title=cargo test (linux)::$line"
             done
+            awk '/panicked/{p=1; print "::error title=panic payload::$0"; next} p{print "::error title=panic payload::$0"; p=0}' cargo-test.log | head -6
+            NOTICE=$(tail -c 1200 cargo-test.log | tr '\n' '~')
+            echo "::notice title=cargo-test output tail::$NOTICE"
           fi
           exit $STATUS
 
@@ -193,8 +202,8 @@ jobs:
           set +e
           set -o pipefail
           export CARGO_TERM_COLOR=never
-          export FILMSUTRA_FFMPEG=$(command -v ffmpeg)
-          export FILMSUTRA_FFPROBE=$(command -v ffprobe)
+          export FILMSUTRA_FFMPEG="$(command -v ffmpeg.exe || command -v ffmpeg || true)"
+          export FILMSUTRA_FFPROBE="$(command -v ffprobe.exe || command -v ffprobe || true)"
           echo "ffmpeg=$FILMSUTRA_FFMPEG ffprobe=$FILMSUTRA_FFPROBE"
           STATUS=0
           cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee smoke.log || STATUS=$?
@@ -202,5 +211,8 @@ jobs:
             grep -E "\[FAIL\]|error|panicked" smoke.log | head -12 | while IFS= read -r line; do
               echo "::error title=smoke (linux)::$line"
             done
+            awk '/panicked/{p=1; print "::error title=panic payload::$0"; next} p{print "::error title=panic payload::$0"; p=0}' smoke.log | head -6
+            NOTICE=$(tail -c 1500 smoke.log | tr '\n' '~')
+            echo "::notice title=smoke output tail::$NOTICE"
           fi
           exit $STATUS

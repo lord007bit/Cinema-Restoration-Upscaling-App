@@ -13,6 +13,15 @@ pub fn resolve_tool(name: &str) -> Result<PathBuf, String> {
     let env_key = format!("FILMSUTRA_{}", name.to_uppercase());
     if let Ok(p) = std::env::var(&env_key) {
         if !p.is_empty() {
+            // Windows: `command -v` may resolve to an extensionless shell shim
+            // (e.g. Chocolatey's Git-Bash shim) that CreateProcess cannot spawn —
+            // prefer the real `*.exe` sitting next to it when one exists.
+            if Path::new(&p).extension().is_none() {
+                let exe = format!("{p}.exe");
+                if Path::new(&exe).exists() {
+                    return Ok(PathBuf::from(exe));
+                }
+            }
             return Ok(PathBuf::from(p));
         }
     }
