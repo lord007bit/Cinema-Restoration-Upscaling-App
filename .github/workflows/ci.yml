@@ -40,17 +40,14 @@ jobs:
         run: |
           set -o pipefail
           STATUS=0
-          cargo check --manifest-path src-tauri/Cargo.toml --all-targets 2>&1 | tee cargo-check.log || STATUS=$?
-          if [ "$STATUS" != "0" ]; then
-            grep -E "^error(\[|:)" cargo-check.log | head -12 | while IFS= read -r line; do
-              echo "::error title=cargo check (windows)::$line"
-            done
-            grep -B1 -A6 -m1 -E "^error(\[|:)" cargo-check.log | head -10 | while IFS= read -r line; do
-              echo "::notice title=first error context::$line"
-            done
-          fi
+          cargo check --manifest-path src-tauri/Cargo.toml --all-targets --message-format short 2>&1 | tee cargo-check.log || STATUS=$?
+          grep -E "error(\[|:) " cargo-check.log | head -10 | while IFS= read -r line; do
+            echo "::error title=cargo check (windows)::$line"
+          done
+          NOTICE=$(head -c 900 cargo-check.log | tr '\n' '~')
+          echo "::notice title=cargo-check output head::$NOTICE"
+          echo "::notice title=exit status::$STATUS"
           exit $STATUS
-
       - name: cargo test (unit)
         shell: bash
         run: |
@@ -114,17 +111,14 @@ jobs:
         run: |
           set -o pipefail
           STATUS=0
-          cargo check --manifest-path src-tauri/Cargo.toml --all-targets 2>&1 | tee cargo-check.log || STATUS=$?
-          if [ "$STATUS" != "0" ]; then
-            grep -E "^error(\[|:)" cargo-check.log | head -12 | while IFS= read -r line; do
-              echo "::error title=cargo check (linux)::$line"
-            done
-            grep -B1 -A6 -m1 -E "^error(\[|:)" cargo-check.log | head -10 | while IFS= read -r line; do
-              echo "::notice title=first error context::$line"
-            done
-          fi
+          cargo check --manifest-path src-tauri/Cargo.toml --all-targets --message-format short 2>&1 | tee cargo-check.log || STATUS=$?
+          grep -E "error(\[|:) " cargo-check.log | head -10 | while IFS= read -r line; do
+            echo "::error title=cargo check::$line"
+          done
+          NOTICE=$(head -c 900 cargo-check.log | tr '\n' '~')
+          echo "::notice title=cargo-check output head::$NOTICE"
+          echo "::notice title=exit status::$STATUS"
           exit $STATUS
-
       - name: cargo test (unit)
         run: |
           set -o pipefail
