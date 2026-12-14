@@ -63,6 +63,44 @@ pub struct ProbeResult {
 
 // ---- raw ffprobe JSON shapes (tolerant: everything optional) ----
 
+/// ffprobe ≤8.x writes some integers (`bit_rate`, `index`, `channels`) as JSON
+/// *strings*; 9.x writes numbers. Accept both (and null).
+fn lenient_opt_i64<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::{self, Visitor};
+    struct Lenient;
+    impl<'de> Visitor<'de> for Lenient {
+        type Value = Option<i64>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("integer, numeric string, or null")
+        }
+        fn visit_i64<E: de::Error>(self, v: i64) -> Result<Self::Value, E> {
+            Ok(Some(v))
+        }
+        fn visit_u64<E: de::Error>(self, v: u64) -> Result<Self::Value, E> {
+            Ok(Some(v as i64))
+        }
+        fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+            Ok(v.trim().parse().ok())
+        }
+        fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+        fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+        fn visit_some<D2: de::Deserializer<'de>>(
+            self,
+            d: D2,
+        ) -> Result<Self::Value, D2::Error> {
+            d.deserialize_any(Lenient)
+        }
+    }
+    deserializer.deserialize_any(Lenient)
+}
+
 #[derive(Debug, Deserialize)]
 struct RawTags {
     #[serde(default)]
@@ -72,6 +110,7 @@ struct RawTags {
 #[derive(Debug, Deserialize)]
 struct RawStream {
     #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_opt_i64")]
     index: Option<i64>,
     #[serde(default)]
     codec_name: Option<String>,
@@ -94,8 +133,10 @@ struct RawStream {
     #[serde(default)]
     color_transfer: Option<String>,
     #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_opt_i64")]
     bit_rate: Option<i64>,
     #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_opt_i64")]
     channels: Option<i64>,
     #[serde(default)]
     sample_rate: Option<String>,
