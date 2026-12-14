@@ -523,7 +523,7 @@ Encoder flags (all encoders, capped VBR):
 | Budget 3 GB / 4 GB / 6 GB | computed | computed | Formula above; VBV enforces the cap. |
 
 **Worked example:** 2.5 h movie (9000 s), 3 GB budget, 192 kbps audio:
-`video_cap = (3×1024³×8/9000/1000 − 192) × 0.98 = (2796 − 192) × 0.98 ≈ 2552 kbps` → capped VBR flags `-crf <mapped> -maxrate 2552k -bufsize 5104k` (x264) / `-cq <mapped> -maxrate 2552k -bufsize 5104k` (NVENC). Quality-priority scenes get more, static scenes get less; the ceiling guarantees ≈ 2.9 GB output, never 30 GB.
+`video_cap = (3×1024³×8/9000/1000 − 192) × 0.98 = (2863.31 − 192) × 0.98 ≈ 2618 kbps` → capped VBR flags `-crf <mapped> -maxrate 2618k -bufsize 5236k` (x264) / `-cq <mapped> -maxrate 2618k -bufsize 5236k` (NVENC). Quality-priority scenes get more, static scenes get less; the ceiling guarantees ≈ 2.9 GB output, never 30 GB.
 
 **Live estimator** (`estimator.rs`): recomputes on every slider move — shows projected GB, video kbps, audio kbps, duration, and a green/amber/red disk-space verdict against the **2.2× estimated output** pre-flight requirement (§4.6). Formula is identical to the encoder flags (single source of truth).
 

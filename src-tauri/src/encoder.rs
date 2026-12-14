@@ -317,10 +317,12 @@ mod tests {
 
     #[test]
     fn budget_worked_example() {
-        // §4.5: 2.5 h movie, 3 GB budget, 192 kbps audio → ≈ 2552 kbps.
+        // §4.5: 2.5 h movie, 3 GB budget, 192 kbps audio.
+        // (3×1024³×8/9000/1000 − 192) × 0.98 = (2863.31 − 192) × 0.98
+        // = 2617.9 → ≈ 2618 kbps.
         let v = compute_vbv(9000.0, 192_000, Some(3.0), QualityTier::Balanced);
         assert!(
-            (v.video_kbps as i64 - 2552).abs() <= 5,
+            (v.video_kbps as i64 - 2618).abs() <= 5,
             "got {}",
             v.video_kbps
         );

@@ -192,24 +192,6 @@ fn main() {
         }
 
         // Verify output: geometry, pix_fmt, native fps, duration.
-        let (vout, verr, vok) = tools::capture(
-            &ffprobe,
-            &[
-                "-v",
-                "error",
-                "-select_streams",
-                "v:0",
-                "-count_frames",
-                "-show_entries",
-                "stream=width,height,pix_fmt,r_frame_rate,nb_read_frames",
-                "-of",
-                "json",
-            ],
-        )
-        .map(|(a, b, c)| (a, b, c))
-        .unwrap_or_default();
-        let _ = verr;
-        let _ = vok;
         let (vout, _, _) = tools::capture(
             &ffprobe,
             &[

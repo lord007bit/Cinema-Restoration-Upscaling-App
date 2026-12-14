@@ -303,7 +303,13 @@ mod tests {
 
     #[test]
     fn custom_director_order() {
-        let s = DirectorSliders::default();
+        // Non-default contrast/saturation so the `eq` step is present
+        // (at exactly 100/100 the color step is correctly omitted).
+        let s = DirectorSliders {
+            contrast: 110,
+            saturation: 120,
+            ..DirectorSliders::default()
+        };
         let ctx = BuildCtx {
             width: 1920,
             target_height: 1080,
@@ -319,5 +325,20 @@ mod tests {
         let cas = chain.find("cas=").unwrap();
         let noise = chain.find("noise=").unwrap();
         assert!(deblock < hqdn && hqdn < eq && eq < scale && scale < cas && cas < noise);
+    }
+
+    #[test]
+    fn custom_director_defaults_skip_eq() {
+        // Defaults keep contrast/saturation at exactly 1.0 → no eq filter.
+        let ctx = BuildCtx {
+            width: 1920,
+            target_height: 1080,
+            shader: "x.glsl".into(),
+            use_gpu: false,
+            interlaced: false,
+        };
+        let chain = build_custom_filtergraph(&DirectorSliders::default(), &ctx);
+        assert!(!chain.contains("eq="));
+        assert!(chain.contains("deblock=") && chain.contains("hqdn3d="));
     }
 }
