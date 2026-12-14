@@ -1,0 +1,86 @@
+# FilmSutra CI — compile-checks the Rust backend (Tauri v2), builds the
+# frontend, runs unit tests (filtergraph §4.4 math, VBV §4.5, telemetry) and
+# the Phase 2 30-second preset smoke test against a runner-provided FFmpeg.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Windows (compile + unit + smoke)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Frontend install + build
+        shell: pwsh
+        run: |
+          npm install
+          npm run build
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: cargo check (all targets)
+        shell: pwsh
+        run: cargo check --manifest-path src-tauri/Cargo.toml --all-targets
+
+      - name: cargo test (unit)
+        shell: pwsh
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: FFmpeg (smoke)
+        shell: pwsh
+        run: choco install ffmpeg -y --no-progress
+
+      - name: cargo run --bin smoke (30s × all presets)
+        shell: pwsh
+        run: cargo run --manifest-path src-tauri/Cargo.toml --bin smoke
+
+  linux:
+    name: Linux (compile + unit + smoke)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev \
+            libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Frontend install + build
+        run: |
+          npm install
+          npm run build
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: cargo check (all targets)
+        run: cargo check --manifest-path src-tauri/Cargo.toml --all-targets
+
+      - name: cargo test (unit)
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: cargo run --bin smoke (30s × all presets)
+        run: cargo run --manifest-path src-tauri/Cargo.toml --bin smoke

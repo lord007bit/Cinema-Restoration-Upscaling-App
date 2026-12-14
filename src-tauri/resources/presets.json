@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "note": "Single source of truth for Era Preset filterchains (PLAN §4.3). <W>/<H>/<SHADER> substituted by filtergraph.rs; libplacebo steps get the Vulkan hwupload/hwdownload wrapper (or lanczos CPU fallback).",
+  "presets": [
+    {
+      "id": "classic_70s_80s",
+      "name": "70s–80s Classic Film / VHS",
+      "era": "1970s–1980s",
+      "default_shader": "FSRCNNX_x2_16-0-4-1.glsl",
+      "custom": false,
+      "steps": [
+        { "filter": "bwdif=mode=send_frame:parity=auto:deint=auto", "when": "interlaced" },
+        { "filter": "deblock=block=8:alpha=0.15:beta=0.10" },
+        { "filter": "hqdn3d=4.0:3.0:6.0:4.5" },
+        { "filter": "eq=contrast=1.08:saturation=1.12:brightness=0.01:gamma=1.0" },
+        { "filter": "colorbalance=rs=0.02:gs=0.01:bs=-0.02:rm=0.01:gm=0.0:bm=-0.01" },
+        { "filter": "libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=<SHADER>:deband=true" },
+        { "filter": "noise=alls=6:allf=t+u" },
+        { "filter": "format=yuv420p" },
+        { "filter": "setsar=1" }
+      ]
+    },
+    {
+      "id": "vcd_90s_early_dvd",
+      "name": "90s VCD / Early DVD Rip",
+      "era": "1990s",
+      "default_shader": "ArtCNN_C4F16.glsl",
+      "custom": false,
+      "steps": [
+        { "filter": "bwdif=mode=send_frame:parity=auto:deint=auto", "when": "interlaced" },
+        { "filter": "deblock=block=8:alpha=0.20:beta=0.15" },
+        { "filter": "hqdn3d=3.2:2.4:5.5:4.0" },
+        { "filter": "libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=<SHADER>:deband=true" },
+        { "filter": "noise=alls=4:allf=t" },
+        { "filter": "format=yuv420p" },
+        { "filter": "setsar=1" }
+      ]
+    },
+    {
+      "id": "dvd_2000s_early_hd",
+      "name": "2000s–2010s DVD / Early HD",
+      "era": "2000s–2010s",
+      "default_shader": "FSRCNNX_x2_8-0-4-1.glsl",
+      "custom": false,
+      "steps": [
+        { "filter": "deblock=block=8:alpha=0.08:beta=0.05" },
+        { "filter": "libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=<SHADER>:deband=true" },
+        { "filter": "cas=strength=0.5" },
+        { "filter": "noise=alls=2:allf=t" },
+        { "filter": "format=yuv420p" },
+        { "filter": "setsar=1" }
+      ]
+    },
+    {
+      "id": "custom_director",
+      "name": "Custom Director Mode",
+      "era": "custom",
+      "default_shader": "FSRCNNX_x2_16-0-4-1.glsl",
+      "custom": true,
+      "steps": []
+    }
+  ]
+}

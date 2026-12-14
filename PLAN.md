@@ -1,8 +1,8 @@
 # PLAN.md — FilmSutra: Windows 1080p Cinema Restoration & Upscaling App
 
-> **Status:** PLAN ONLY — Zero application code has been written. This document is the sole deliverable for this turn.
+> **Status:** PLAN approved (PR #1). Gate 1 APPROVED — UI direction locked. Phase 2 (core pipeline) in progress.
 > **Product name (locked):** **FilmSutra** — *Threading classics into the future.* Bundle ID: `com.filmsutra.app`.
-> **Gate:** Phase 1 (UI mockups) authorized. Phase 2 will NOT begin until the user picks a UI concept at Gate 1.
+> **UI direction (locked at Gate 1):** **Concept A — Projection Booth** (deep charcoal `#1A1512`, amber `#E8A33D`, cream `#F2E8D5`) + hybrid upgrades: compact color-coded numbered chunk grid `01..36` with collapsible FFmpeg log drawer (from Concept C), Fullscreen Preview toggle with floating translucent slider bar and very subtle grain texture (from Concept B), copy accuracy (1080p / native fps / size budget / VBV cap — no 4K placeholder labels). App icon: FilmSutra film-reel "F" mark (user-supplied).
 > **Platform:** Windows 11 desktop, 100% local / offline, zero Python / PyTorch / cloud dependencies.
 > **Target:** Classic 1970s–2010s Indian + Hollywood movies (multi-GB, 2–3.5 h) → crisp, filmic 1080p native 24 fps (preserving 23.976 / 24 / 25 fps cadence) for 4K Smart TVs.
 
@@ -111,7 +111,7 @@ Every subsystem below was researched against live GitHub / upstream sources befo
 
 **What we adopt:**
 - **Probe-once, cache, never guess:** at first launch (and whenever the FFmpeg binary fingerprint changes), trial-encode 1 frame per candidate encoder per codec (H.264 + H.265). Cache results in `settings.json`. A listed-but-broken driver fails the probe instead of failing the user's movie.
-- **Fallback chain (Windows):** `h264_nvenc / hevc_nvenc` → `h264_qsv / hevc_qsv` → `h264_amf / hevc_amf` → `libx264 / libx265`. If a hardware encode exits mid-chunk, delete the partial chunk and retry the same chunk on the next encoder in the chain. Log every fallback.
+- **Fallback chain (Windows):** `h264_nvenc / hevc_nvenc` → `h264_qsv / hevc_qsv` → `h264_amf / hevc_amf` → `libx264 / libx265`. The chain is walked **once, before chunk 0**, to pick the job's single encoder (locked for the entire job — see §4.5). If the locked encoder later fails permanently mid-chunk, the job pauses and prompts the user to restart cleanly with the next encoder in the chain — chunks are never mixed across encoders. Log every fallback.
 - **Quality mapping:** NVENC `-cq`, QSV `-global_quality`, AMF `-qp`/`-quality`, x264 `-crf` — each mapped from the user's single **Quality / Size Budget** control via a calibration table (see §4.5). VBV ceilings (`-maxrate`/`-bufsize`) are applied uniformly so the size budget holds on every encoder.
 
 ### 2.6 FFmpeg Binary Distribution — BtbN / Gyan
@@ -325,14 +325,16 @@ ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate,avg_frame
 - Every filtergraph containing `libplacebo` is wrapped with explicit hardware-device init and verified frame handoff — no implicit device guessing:
   ```text
   -init_hw_device vulkan=vk:0 -filter_hw_device vk
-  …CPU filters (bwdif/deblock/hqdn3d/eq/colorbalance)…
-  ,hwupload=derive_device=vk,
+  …CPU filters before upscale (bwdif/deblock/hqdn3d/eq/colorbalance)…
+  ,format=yuv420p,hwupload,
   libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=<SHADER>:deband=true…,
-  hwdownload,format=yuv420p,setsar=1
+  hwdownload,format=yuv420p,
+  …CPU post-filters (cas, noise)…,setsar=1
   ```
-- Precedent: american-ledger P1 findings (§2.5) — GPU zero-copy → `hwdownload` → CPU filter → `hwupload` → encoder. Our order is **CPU filters first (they need system frames) → `hwupload` → `libplacebo` on GPU → `hwdownload` → final `format`/`setsar`** — so `libplacebo` runs on the Vulkan device while cheap CPU filters stay on CPU frames.
-- `hwupload=derive_device=vk` reuses the `-init_hw_device vulkan=vk:0` device; `hwdownload` after `libplacebo` returns frames for the encoder's preferred input. When the encoder is itself Vulkan/D3D-capable and zero-copy is verified, `hwdownload` may be elided (encoder flag `-hwaccel` path) — but the default shipped graph always includes it so any encoder works.
-- Pre-flight: `ffmpeg -init_hw_device vulkan=vk:0 -f lavfi -i color=s=64x64:d=0.1 -vf hwupload=derive_device=vk,hwdownload -f null -` must exit 0, else fall back to CPU `scale=lanczos` path (§7 row 13).
+- **Handoff rule:** frames arriving from CPU filters are converted with `format=yuv420p,hwupload` targeting the device declared by `-init_hw_device vulkan=vk:0 -filter_hw_device vk` (NOT `hwupload=derive_device=vk` — deriving from CPU frames is unreliable). Immediately **after** `libplacebo`, `hwdownload,format=yuv420p` returns frames to system memory **before any CPU post-filters** (`cas`, `noise`, …) so those filters always operate on software frames.
+- Precedent: american-ledger P1 findings (§2.5) — CPU filter → hwupload → GPU process → hwdownload → CPU post → encoder. The default shipped graph always includes `hwdownload` so any encoder works.
+- Pre-flight: `ffmpeg -init_hw_device vulkan=vk:0 -filter_hw_device vk -f lavfi -i color=s=64x64:d=0.1 -vf format=yuv420p,hwupload,hwdownload -f null -` must exit 0, else fall back to CPU `scale=lanczos` path (§7 row 13).
+- **Verification gate:** the exact working `libplacebo` chain (option spelling `custom_shader_path` vs `custom_shader`, `hwupload`/`hwdownload` behavior) is verified live during Phase 2's 30-second smoke test against the pinned BtbN binary and locked in `filtergraph.rs`.
 
 **Windows shader-path handling (mandatory):**
 - Windows paths (`C:\…`, drive-colon `:`) must never break the filtergraph parser. Two safe strategies, both implemented:
@@ -347,7 +349,7 @@ ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate,avg_frame
 bwdif=mode=send_frame:parity=auto:deint=auto,
 
 # Strong deblock + moderate denoise (temporal-heavy):
-deblock=blocksize=8:alpha=0.15:beta=0.10,
+deblock=block=8:alpha=0.15:beta=0.10,
 hqdn3d=4.0:3.0:6.0:4.5,
 
 # Faded-color / contrast restoration (gentle):
@@ -365,7 +367,7 @@ format=yuv420p,setsar=1
 
 Full chain (interlaced example):
 ```text
-bwdif=mode=send_frame:parity=auto:deint=auto,deblock=blocksize=8:alpha=0.15:beta=0.10,hqdn3d=4.0:3.0:6.0:4.5,eq=contrast=1.08:saturation=1.12:brightness=0.01,libplacebo=w=1920:h=1080:upscaler=jinc:custom_shader_path=FSRCNNX_x2_16-0-4-1.glsl,noise=alls=6:allf=t+u,format=yuv420p,setsar=1
+bwdif=mode=send_frame:parity=auto:deint=auto,deblock=block=8:alpha=0.15:beta=0.10,hqdn3d=4.0:3.0:6.0:4.5,eq=contrast=1.08:saturation=1.12:brightness=0.01,libplacebo=w=1920:h=1080:upscaler=jinc:custom_shader_path=FSRCNNX_x2_16-0-4-1.glsl,noise=alls=6:allf=t+u,format=yuv420p,setsar=1
 ```
 
 #### Preset 2 — 90s VCD / Early DVD Rip
@@ -378,7 +380,7 @@ bwdif=mode=send_frame:parity=auto:deint=auto,
 #   NOTE: NO spp=quality=5 — spp re-runs DCT per pixel and is far too slow on
 #   CPU for multi-hour 720p/1080p content. deblock + hqdn3d do the cleanup.
 #   Optional Quality mode may add spp=quality=3 at most (user opt-in, off by default).
-deblock=blocksize=8:alpha=0.20:beta=0.15,
+deblock=block=8:alpha=0.20:beta=0.15,
 hqdn3d=3.2:2.4:5.5:4.0,
 
 # GPU deband (libplacebo) BEFORE grain — removes VCD banding on the GPU at
@@ -396,7 +398,7 @@ format=yuv420p,setsar=1
 
 ```text
 # Light deblock only:
-deblock=blocksize=8:alpha=0.08:beta=0.05,
+deblock=block=8:alpha=0.08:beta=0.05,
 
 # Chroma upscale + crisp 1080p shader upscale (FSRCNNX-8 — fast, iGPU-safe):
 libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=FSRCNNX_x2_8-0-4-1.glsl,
@@ -414,7 +416,7 @@ format=yuv420p,setsar=1
 
 | Slider | Range | Filtergraph mapping |
 |--------|-------|---------------------|
-| Deblock | 0–100 | `deblock=blocksize=8:alpha=<0..0.25>:beta=<0..0.20>` (0 = filter omitted) |
+| Deblock | 0–100 | `deblock=block=8:alpha=<0..0.25>:beta=<0..0.20>` (0 = filter omitted) |
 | Denoise | 0–100 | `hqdn3d=<luma>:<chroma>:<tl>:<tc>` scaled 0→(6:4.5:9:6.5); 0 = omitted. Opt-in `nlmeans`/`bm3d` quality toggle. |
 | Sharpness (CAS) | 0–100 | `cas=strength=<0..1>` (0 = omitted) |
 | Contrast | 80–130 | `eq=contrast=<0.80..1.30>` |
@@ -499,7 +501,7 @@ Encoder flags (all encoders, capped VBR):
 # (NO -minrate, NO nal-hrd=cbr — VBV ceiling alone enforces the size budget)
 
 # NVENC — capped VBR:
--p4 -rc vbr -cq <mapped_cq> -maxrate <maxrate_kbps>k -bufsize <bufsize_kbps>k
+-preset p4 -rc vbr -cq <mapped_cq> -maxrate <maxrate_kbps>k -bufsize <bufsize_kbps>k
 -profile high -level 4.2
 
 # QSV — capped quality:
@@ -543,8 +545,10 @@ Encoder flags (all encoders, capped VBR):
 
 ```powershell
 # Chunk i: input-seek (-ss before -i), decode, filter, encode, NO audio (video-only)
+#   setpts=PTS-STARTPTS appended so every chunk timeline starts at PTS=0
+#   (concat demuxer applies the cumulative offsets — never -output_ts_offset here)
 ffmpeg -hide_banner -ss <start_i> -t <duration_i> -i "C:\Movies\master.mkv" \
-  -map 0:v:0 -vf "<filtergraph>" \
+  -map 0:v:0 -vf "<filtergraph>,setpts=PTS-STARTPTS" \
   -c:v <encoder> -crf <mapped> -maxrate <v>k -bufsize <2v>k \
   -pix_fmt yuv420p -r <native_fps> -an -f matroska -y "chunks\chunk_0001.mkv"
 ```
@@ -556,7 +560,7 @@ ffmpeg -hide_banner -ss <start_i> -t <duration_i> -i "C:\Movies\master.mkv" \
 
 **Exact PTS / frame-count boundary math (no drift accumulation across 30–40 chunks):**
 - Chunk `i` covers `[start_i, end_i)` in **master timebase** (`1/1000` or stream timebase from ffprobe). Expected frame count: `frames_i = round((end_i − start_i) × fps)` where `fps = r_frame_rate` (e.g. 24000/1001) — computed with rational arithmetic (`num/den` integers), never floating-point seconds, so rounding error cannot accumulate.
-- Each chunk's first packet PTS must be `start_i` (post-`setpts=PTS-STARTPTS` + `-output_ts_offset`): we pass `-output_ts_offset <start_i>` on chunk encode so every chunk's timestamps are already on the master timeline. Concat then produces one continuous timeline **by construction** — boundaries are exact, not drifted.
+- **Chunks start cleanly at `PTS = 0`:** the filtergraph is appended with `setpts=PTS-STARTPTS` (and CFR/timebase normalized via `-r <native_fps>`) so every chunk's timeline begins at zero. **Never pass `-output_ts_offset <start_i>` on chunks fed to `-f concat`** — the concat demuxer already applies cumulative offsets per file; adding a manual offset on top risks timestamp jumps and non-monotonic DTS. Concat then produces one continuous timeline **by construction** — boundaries are exact, not drifted.
 - Per-chunk verify records `frame_count`; the sum of all `frame_count`s must equal `round(total_duration × fps)` within ±1 frame (rounding slack) — checked before stitch. Any larger mismatch marks the offending chunk `verify-fail` and re-encodes it.
 - Audio is never chunked (§4.6 stitch muxes it once from the master), so A/V drift at joins is structurally impossible; the ≤ 50 ms final-duration check (below) is the backstop.
 
@@ -566,7 +570,7 @@ ffmpeg -hide_banner -ss <start_i> -t <duration_i> -i "C:\Movies\master.mkv" \
 pending ──► encoding ──► verifying ──► done ──► (purge temp source chunk immediately)
    ▲            │             │
    │            ▼             ▼
-   └──────── failed ◄──── verify-fail (retry same chunk, next encoder in chain)
+   └──────── failed ◄──── verify-fail (retry same chunk on the SAME locked encoder)
 ```
 
 - `encoding`: FFmpeg running. `job_state.json` updated to `encoding` + `started_at` before spawn.
@@ -635,11 +639,12 @@ ffmpeg -hide_banner -ss <timestamp> -t 15 -i "C:\Movies\master.mkv" \
 
 Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) showing complete visual directions. The user picks one (or combines elements) before any frontend code is written. Each mockup shows the full app: Import → Preview Studio → Encode → Done, with the split-screen compare + telemetry visible.
 
-### Concept A — "Projection Booth" (warm archival cinema)
+### Concept A — "Projection Booth" (warm archival cinema) ✅ **LOCKED AT GATE 1**
 
 - **Palette:** Deep charcoal `#1A1512`, warm amber `#E8A33D`, cream `#F2E8D5`, faded red `#8B2E2E`.
-- **Type:** Serif display (Playfair / Fraunces) for headings + clean sans (Inter) for UI. Film-grain texture overlay at 3% opacity.
-- **Layout:** Left rail (film-strip thumbnails of chunks), center stage (split-screen compare in a 2.39:1 letterbox frame), right panel (preset cards as "reel cans"). Timeline styled as a perforated film strip.
+- **Type:** Serif display (Playfair / Fraunces) for headings + clean sans (Inter) for UI. Film-grain texture overlay at **≤1% opacity, very subtle — text stays razor-sharp** (Gate 1 adjustment).
+- **Layout:** Left rail (**compact color-coded numbered chunk grid `01..36`** — Done/Active/Pending, *not* per-chunk thumbnails — Gate 1 upgrade from Concept C), center stage (split-screen compare in a 2.39:1 letterbox frame, with a **Fullscreen Preview toggle**: full-bleed compare + floating translucent slider bar — Gate 1 upgrade from Concept B), right panel (preset cards as "reel cans"). Timeline styled as a perforated film strip. **Collapsible bottom FFmpeg log drawer** (from Concept C).
+- **Copy accuracy (Gate 1):** every readout shows **1080p / native fps (23.976·24·25) / size budget / VBV bitrate cap** — no "4K / 62 Mbps" placeholder labels anywhere in the shipped UI.
 - **Mood:** Nostalgic, Indian single-screen theatre warmth. The "projector room" identity.
 
 ### Concept B — "Studio Minimal" (Apple-grade restraint)
@@ -693,11 +698,11 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 - Lock: product name (**FilmSutra — already locked**), UI concept (or hybrid), bundle ID (`com.filmsutra.app`), icon direction.
 
 **Acceptance criteria:**
-- [ ] 6 mockups delivered at 1920×1080, genuinely distinct (not palette swaps of one layout).
-- [ ] Each mockup shows split-screen compare + telemetry + preset selection.
-- [ ] User has picked a concept (or hybrid) in writing.
+- [x] 6 mockups delivered at 1920×1080, genuinely distinct (not palette swaps of one layout).
+- [x] Each mockup shows split-screen compare + telemetry + preset selection.
+- [x] User has picked a concept (or hybrid) in writing — **Concept A + C's chunk grid/log drawer + B's fullscreen preview (Gate 1 approved)**.
 
-**Gate 1:** User approves concept + name. → Unlocks Phase 2.
+**Gate 1:** ✅ **APPROVED** — concept **A (Projection Booth)** + hybrid upgrades locked; name FilmSutra locked. → Unlocks Phase 2.
 
 ### Phase 2 — Core Rust / FFmpeg Pipeline (Gate 2)
 
@@ -832,7 +837,7 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 These do not block `PLAN.md` approval, but must be locked at the indicated gates:
 
 1. **Product name** (§1) — **LOCKED: *FilmSutra*** (`com.filmsutra.app`).
-2. **UI concept** (§5) — lock at **Gate 1**. Default: no default — user picks.
+2. **UI concept** (§5) — **LOCKED at Gate 1: Concept A — Projection Booth** + hybrid upgrades (C chunk grid/log drawer, B fullscreen preview, copy accuracy) + FilmSutra reel-F icon.
 3. **FFmpeg pin** — exact BtbN release + SHA-256 — lock at **Gate 2** (build time).
 4. **Default shader** (FSRCNNX-16 vs FSRCNNX-8 vs ArtCNN) — lock at **Gate 2** after iGPU thermal test.
 5. **Default Size Budget** (Quality Balanced 8 Mbps vs Budget 4 GB) — lock at **Gate 4**.

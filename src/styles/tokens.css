@@ -1,0 +1,24 @@
+/* FilmSutra — Concept A "Projection Booth" theme tokens (PLAN §5, Gate 1).
+   Deep charcoal, warm amber, cream, faded red. Very subtle grain (≤1%). */
+
+:root {
+  --fs-bg: #1a1512;
+  --fs-bg-elevated: #241d18;
+  --fs-surface: #2a211b;
+  --fs-surface-hover: #34291f;
+  --fs-amber: #e8a33d;
+  --fs-amber-dim: #b87f2b;
+  --fs-cream: #f2e8d5;
+  --fs-red: #8b2e2e;
+  --fs-green: #6f9f5a;
+  --fs-muted: #a89880;
+  --fs-border: rgba(242, 232, 213, 0.12);
+  --fs-border-strong: rgba(242, 232, 213, 0.22);
+
+  /* Gate 1: grain stays extremely subtle — text must remain razor-sharp. */
+  --fs-grain-opacity: 0.01;
+
+  --fs-font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+  --fs-font-ui: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --fs-font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+}

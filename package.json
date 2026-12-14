@@ -1,0 +1,32 @@
+{
+  "name": "filmsutra",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "FilmSutra — classic film restoration & 1080p upscaling for Smart TVs",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "smoke": "node tests/smoke/run_smoke.mjs",
+    "smoke:setup": "npm install --no-save @ffmpeg-installer/ffmpeg @ffprobe-installer/ffprobe"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "@ffprobe-installer/ffprobe": "^2.1.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3"
+  }
+}
