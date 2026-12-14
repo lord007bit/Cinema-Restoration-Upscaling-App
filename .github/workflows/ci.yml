@@ -85,9 +85,9 @@ jobs:
               echo "::error title=cargo test (windows)::$line"
             done
             awk '/panicked/{p=1; print "::error title=panic payload::" $0; next} p{print "::error title=panic payload::" $0; p=0}' cargo-test.log | head -6
-            NOTICE=$(tail -c 1200 cargo-test.log | tr '\n' '~')
-            echo "::notice title=cargo-test output tail::$NOTICE"
           fi
+          NOTICE=$(tail -c 1200 cargo-test.log | tr '\n' '~')
+          echo "::notice title=cargo-test output tail::$NOTICE"
           exit $STATUS
 
       - name: FFmpeg (smoke)
@@ -110,9 +110,9 @@ jobs:
               echo "::error title=smoke (windows)::$line"
             done
             awk '/panicked/{p=1; print "::error title=panic payload::" $0; next} p{print "::error title=panic payload::" $0; p=0}' smoke.log | head -6
-            NOTICE=$(tail -c 1500 smoke.log | tr '\n' '~')
-            echo "::notice title=smoke output tail::$NOTICE"
           fi
+          NOTICE=$(tail -c 1500 smoke.log | tr '\n' '~')
+          echo "::notice title=smoke output tail::$NOTICE"
           exit $STATUS
 
   linux:
@@ -193,9 +193,9 @@ jobs:
               echo "::error title=cargo test (linux)::$line"
             done
             awk '/panicked/{p=1; print "::error title=panic payload::" $0; next} p{print "::error title=panic payload::" $0; p=0}' cargo-test.log | head -6
-            NOTICE=$(tail -c 1200 cargo-test.log | tr '\n' '~')
-            echo "::notice title=cargo-test output tail::$NOTICE"
           fi
+          NOTICE=$(tail -c 1200 cargo-test.log | tr '\n' '~')
+          echo "::notice title=cargo-test output tail::$NOTICE"
           exit $STATUS
 
       - name: cargo run --bin smoke (30s × all presets)
@@ -213,7 +213,7 @@ jobs:
               echo "::error title=smoke (linux)::$line"
             done
             awk '/panicked/{p=1; print "::error title=panic payload::" $0; next} p{print "::error title=panic payload::" $0; p=0}' smoke.log | head -6
-            NOTICE=$(tail -c 1500 smoke.log | tr '\n' '~')
-            echo "::notice title=smoke output tail::$NOTICE"
           fi
+          NOTICE=$(tail -c 1500 smoke.log | tr '\n' '~')
+          echo "::notice title=smoke output tail::$NOTICE"
           exit $STATUS
