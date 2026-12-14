@@ -35,6 +35,22 @@ jobs:
         with:
           workspaces: src-tauri -> target
 
+      - name: Stub sidecar binaries (tauri-build externalBin existence check)
+        shell: bash
+        run: |
+          mkdir -p src-tauri/binaries
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            TRIPLE=x86_64-pc-windows-msvc
+            touch "src-tauri/binaries/ffmpeg-$TRIPLE.exe" "src-tauri/binaries/ffprobe-$TRIPLE.exe"
+          else
+            TRIPLE=x86_64-unknown-linux-gnu
+            for b in ffmpeg ffprobe; do
+              printf '#!/bin/sh\necho "stub %s"\nexit 0\n' "$b" > "src-tauri/binaries/$b-$TRIPLE"
+              chmod +x "src-tauri/binaries/$b-$TRIPLE"
+            done
+          fi
+          ls -la src-tauri/binaries/
+
       - name: cargo check (all targets)
         shell: bash
         run: |
@@ -112,6 +128,22 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+
+      - name: Stub sidecar binaries (tauri-build externalBin existence check)
+        shell: bash
+        run: |
+          mkdir -p src-tauri/binaries
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            TRIPLE=x86_64-pc-windows-msvc
+            touch "src-tauri/binaries/ffmpeg-$TRIPLE.exe" "src-tauri/binaries/ffprobe-$TRIPLE.exe"
+          else
+            TRIPLE=x86_64-unknown-linux-gnu
+            for b in ffmpeg ffprobe; do
+              printf '#!/bin/sh\necho "stub %s"\nexit 0\n' "$b" > "src-tauri/binaries/$b-$TRIPLE"
+              chmod +x "src-tauri/binaries/$b-$TRIPLE"
+            done
+          fi
+          ls -la src-tauri/binaries/
 
       - name: cargo check (all targets)
         run: |
