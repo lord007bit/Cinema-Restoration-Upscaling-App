@@ -1,7 +1,8 @@
-# PLAN.md — Windows 1080p Cinema Restoration & Upscaling App
+# PLAN.md — FilmSutra: Windows 1080p Cinema Restoration & Upscaling App
 
 > **Status:** PLAN ONLY — Zero application code has been written. This document is the sole deliverable for this turn.
-> **Gate:** Phase 1 (UI mockups) will NOT begin until the user explicitly replies authorizing `PLAN.md`.
+> **Product name (locked):** **FilmSutra** — *Threading classics into the future.* Bundle ID: `com.filmsutra.app`.
+> **Gate:** Phase 1 (UI mockups) authorized. Phase 2 will NOT begin until the user picks a UI concept at Gate 1.
 > **Platform:** Windows 11 desktop, 100% local / offline, zero Python / PyTorch / cloud dependencies.
 > **Target:** Classic 1970s–2010s Indian + Hollywood movies (multi-GB, 2–3.5 h) → crisp, filmic 1080p native 24 fps (preserving 23.976 / 24 / 25 fps cadence) for 4K Smart TVs.
 
@@ -27,10 +28,10 @@ The current repo name (`Cinema-Restoration-Upscaling-App`) is descriptive but no
 
 | # | Name | Vibe / Rationale | Tagline |
 |---|------|------------------|---------|
-| 1 | **ReelRevive** ⭐ *recommended* | "Reel" = film reel + "Revive" = restoration. Instantly communicates purpose. Easy to spell in English + Hindi transliteration. | *Classic cinema, reborn in 1080p.* |
+| 1 | **ReelRevive** | "Reel" = film reel + "Revive" = restoration. Instantly communicates purpose. Easy to spell in English + Hindi transliteration. | *Classic cinema, reborn in 1080p.* |
 | 2 | **CineForge** | Forge = craft + forge ahead. Strong, masculine, workshop feel. | *Forge old films into new masters.* |
 | 3 | **LumiReel** | Lumière (cinema inventors) + Reel. Elegant, premium. | *Light, restored.* |
-| 4 | **FilmSutra** | Sutra = thread/lineage; nods to Indian cinema heritage without cliché. Memorable. | *Threading classics into the future.* |
+| 4 | **FilmSutra** ⭐ *LOCKED by user* | Sutra = thread/lineage; nods to Indian cinema heritage without cliché. Memorable. | *Threading classics into the future.* |
 | 5 | **ProjectorRoom** | Evokes the projection booth — warm, nostalgic, Indian single-screen theatre culture. | *Your personal projection booth.* |
 | 6 | **RestroReel** | Retro + Restore + Reel. Playful, instantly searchable. | *Old reels. New shine.* |
 | 7 | **KinoKraft** | Kino (cinema in German/Russian) + Kraft (craft/power). Minimal, designer-grade. | *Crafted cinema.* |
@@ -38,7 +39,7 @@ The current repo name (`Cinema-Restoration-Upscaling-App`) is descriptive but no
 | 9 | **24p Studio** | Technical promise (native 24p). Clear for cinephiles. Risk: limits to 24p identity. | *Native 24. No soap opera.* |
 | 10 | **DhoomReel** | Dhoom = Bollywood blockbuster energy. Fun, Indian-first. Risk: too playful for Hollywood positioning. | *Blockbusters, re-mastered.* |
 
-**Recommendation:** Ship as **ReelRevive** (working title `ReelRevive`), with **CineForge** as the premium alternate. Final name + icon + bundle identifier (`com.reelrevive.app`) to be locked at the Phase 1 gate alongside the UI concept pick. All code in this plan uses `ReelRevive` as the placeholder product name; renaming is a single `tauri.conf.json` + `Cargo.toml` change.
+**Decision (locked by user):** Ship as **FilmSutra** (row 4) — *Threading classics into the future.* Bundle identifier: `com.filmsutra.app`. Icon direction and UI concept still lock at Gate 1. All code, paths, and identifiers in this plan use `FilmSutra`; renaming is a single `tauri.conf.json` + `Cargo.toml` change.
 
 ---
 
@@ -157,7 +158,7 @@ Every subsystem below was researched against live GitHub / upstream sources befo
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  Tauri App (ReelRevive.exe)                                 │
+│  Tauri App (FilmSutra.exe)                                │
 │                                                             │
 │  ┌──────────────────┐   Tauri events   ┌──────────────────┐ │
 │  │  React Frontend  │ ◄──────────────► │  Rust Backend    │ │
@@ -175,7 +176,7 @@ Every subsystem below was researched against live GitHub / upstream sources befo
 └─────────────────────────────────────────────────────────────┘
         │ reads (read-only)              │ writes (work dir)
         ▼                                ▼
-  C:\Movies\master.mkv          %LOCALAPPDATA%\ReelRevive\
+  C:\Movies\master.mkv          %LOCALAPPDATA%\FilmSutra\
   (NEVER modified)              jobs\<job-id>\chunks\*.mkv
                                 job_state.json
                                 preview\*.mp4
@@ -301,24 +302,43 @@ ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate,avg_frame
 
 | Property | Value |
 |----------|-------|
-| Resolution | 1920×1080, **aspect preserved** (pillarbox 4:3 / 2.39:1, never stretch). Anamorphic SAR is baked in via `scale` + `setsar=1`. |
+| Resolution | 1920×1080 max, **aspect preserved with no hardcoded black bars**: fit proportionally inside 1920×1080 (mod-2 dimensions, `setsar=1`) — e.g. 1440×1080 for 4:3, 1920×804 for 2.39:1 — and let the Smart TV handle letterbox/pillarbox bars. Anamorphic SAR is baked in via `scale` + `setsar=1`. |
 | Frame rate | **Native preserved:** 23.976 → 23.976, 24 → 24, 25 → 25, 29.97 → 29.97 (unless user enables 24p conform). **Zero 60 fps interpolation by default.** |
 | Pixel format | `yuv420p` (forced, TV-universal). |
 | Video codec | H.264 High Profile Level 4.1/4.2 **or** H.265 Main Profile (user choice). |
 | Audio | **Untouched copy** from master (`-c:a copy`). No re-encode, no resample. |
-| Subtitles | **Untouched copy** (`-c:s copy`) with container-safe handling (see §7). |
-| Container | MP4 (`-movflags +faststart`) when subs are MP4-safe (mov_text / srt); **MKV fallback** when subs are PGS / ASS / VobSub. Auto-selected, user-overridable. |
+| Subtitles | **Untouched copy** (`-c:s copy`) for MKV output; for MP4 output, SRT is transcoded to `mov_text` (`-c:s mov_text`) — `-c:s copy` of SRT into MP4 is **never** used. Bitmap subs (PGS / VobSub) force MKV. |
+| Container | **Auto-select MKV whenever any subtitle stream exists** (safest, zero-crash path); otherwise MP4 (`-movflags +faststart`). If the user forces MP4 with text subs, SRT/ASS are transcoded to `mov_text` (styling loss for ASS is warned). User-overridable. |
 | Color | BT.709, `limited` range, `yuv420p`. No HDR conversion (SDR sources stay SDR). |
 
 ### 4.3 Filtergraph Templates (per Era Preset)
 
 **Conventions:**
 - `[0:v:0]` = source video. All chains end with `format=yuv420p` + `setsar=1`.
-- `<W>` / `<H>` = computed target (1920×1080 pillarboxed to source aspect; see §4.4).
+- `<W>` / `<H>` = computed target (fit proportionally inside 1920×1080, no black bars, see §4.4).
 - `<SHADER>` = bundled GLSL path (e.g. `resources/shaders/FSRCNNX_x2_16-0-4-1.glsl`).
 - `libplacebo` option names (`custom_shader_path` vs `custom_shader`) are verified at build time via `ffmpeg -h filter=libplacebo` and centralized in `filtergraph.rs` — the templates below use `custom_shader_path` (FFmpeg ≥ 7.1 spelling).
 - `bwdif` is preferred over `yadif` (better quality). `mode=send_frame` preserves frame count (no bob-doubling).
 - `hqdn3d=luma:chroma:temporal_luma:temporal_chroma` — temporal params do most of the work on film grain.
+
+**Vulkan `libplacebo` device handling (mandatory):**
+- Every filtergraph containing `libplacebo` is wrapped with explicit hardware-device init and verified frame handoff — no implicit device guessing:
+  ```text
+  -init_hw_device vulkan=vk:0 -filter_hw_device vk
+  …CPU filters (bwdif/deblock/hqdn3d/eq/colorbalance)…
+  ,hwupload=derive_device=vk,
+  libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=<SHADER>:deband=true…,
+  hwdownload,format=yuv420p,setsar=1
+  ```
+- Precedent: american-ledger P1 findings (§2.5) — GPU zero-copy → `hwdownload` → CPU filter → `hwupload` → encoder. Our order is **CPU filters first (they need system frames) → `hwupload` → `libplacebo` on GPU → `hwdownload` → final `format`/`setsar`** — so `libplacebo` runs on the Vulkan device while cheap CPU filters stay on CPU frames.
+- `hwupload=derive_device=vk` reuses the `-init_hw_device vulkan=vk:0` device; `hwdownload` after `libplacebo` returns frames for the encoder's preferred input. When the encoder is itself Vulkan/D3D-capable and zero-copy is verified, `hwdownload` may be elided (encoder flag `-hwaccel` path) — but the default shipped graph always includes it so any encoder works.
+- Pre-flight: `ffmpeg -init_hw_device vulkan=vk:0 -f lavfi -i color=s=64x64:d=0.1 -vf hwupload=derive_device=vk,hwdownload -f null -` must exit 0, else fall back to CPU `scale=lanczos` path (§7 row 13).
+
+**Windows shader-path handling (mandatory):**
+- Windows paths (`C:\…`, drive-colon `:`) must never break the filtergraph parser. Two safe strategies, both implemented:
+  1. **Preferred:** spawn FFmpeg with `current_dir` set to the shaders folder (Rust `Command::current_dir(...)`) and pass `custom_shader_path=FSRCNNX_x2_16-0-4-1.glsl` as a **bare filename** — no colons, no backslashes.
+  2. **Fallback:** absolute path with FFmpeg escaping — forward slashes + escaped colon: `custom_shader_path=C\\:/ProgramData/FilmSutra/shaders/FSRCNNX_x2_16-0-4-1.glsl` (the exact escape is produced by a single `escape_filter_path()` helper in `filtergraph.rs`, unit-tested against `C:\`, spaces, and non-ASCII paths).
+- Shaders ship in `resources/shaders/` and are extracted next to the sidecar; the resolved path is centralized in one place — no filtergraph template ever embeds a raw user path.
 
 #### Preset 1 — 70s–80s Classic Film / VHS Transfer
 
@@ -354,17 +374,20 @@ bwdif=mode=send_frame:parity=auto:deint=auto,deblock=blocksize=8:alpha=0.15:beta
 # Auto-interlace check (conditional):
 bwdif=mode=send_frame:parity=auto:deint=auto,
 
-# Heavy macroblock/ringing cleanup (spp re-runs DCT at shifted positions):
-spp=quality=5,
+# Heavy macroblock/ringing cleanup (CPU-only, iGPU-safe):
+#   NOTE: NO spp=quality=5 — spp re-runs DCT per pixel and is far too slow on
+#   CPU for multi-hour 720p/1080p content. deblock + hqdn3d do the cleanup.
+#   Optional Quality mode may add spp=quality=3 at most (user opt-in, off by default).
 deblock=blocksize=8:alpha=0.20:beta=0.15,
 hqdn3d=3.2:2.4:5.5:4.0,
 
-# Chroma upscale + 1080p shader upscale (ArtCNN — good on VCD chroma bleed):
-libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=ArtCNN_C4F16.glsl,
+# GPU deband (libplacebo) BEFORE grain — removes VCD banding on the GPU at
+# zero CPU cost; gradfun after noise is deliberately NOT used (it would blur
+# the grain we just added):
+libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=ArtCNN_C4F16.glsl:deband=true,
 
-# Subtle grain to mask banding:
+# Subtle grain to mask banding (added after deband so grain stays crisp):
 noise=alls=4:allf=t,
-gradfun=radius=16:strength=0.5,
 
 format=yuv420p,setsar=1
 ```
@@ -400,21 +423,36 @@ format=yuv420p,setsar=1
 | Codec | H.264 / H.265 | Encoder selection (§4.5) |
 | Frame Rate | Preserve / 24p Conform | Preserve = no `fps` filter. 24p Conform = `fps=24` + `setpts` (explicit opt-in, warned). |
 
-**Filter order is fixed** (deinterlace → deblock → denoise → color → upscale → sharpen → grain → format). This order matters: deblocking *before* upscaling (an upscaler will sharpen the block grid if you don't), sharpening *after* upscaling, grain *last* (so the encoder sees filmic grain, not denoise wax).
+**Filter order is fixed** (deinterlace → deblock → denoise → color → upscale + GPU deband → sharpen → grain → format). This order matters: deblocking *before* upscaling (an upscaler will sharpen the block grid if you don't), debanding *inside* `libplacebo` before grain (grain must sit on clean gradients, and never be blurred afterwards — no `gradfun`-after-`noise`), sharpening *after* upscaling, grain *last* (so the encoder sees filmic grain, not denoise wax).
 
-### 4.4 Scaling Math (aspect preserved, no stretch)
+### 4.4 Scaling Math (aspect preserved, no stretch, NO hardcoded black bars)
+
+**Hard rule:** never emit `pad=1920:1080:…` and never emit `scale=1920:1080`. The output frame is sized to the source's display aspect, mod-2, with `setsar=1`; any remaining letterbox/pillarbox is the Smart TV's job (most TVs do this better than a baked-in bar, and it avoids burning bars into a file a user may re-crop later).
 
 ```text
-Given source W×H, SAR, target height 1080:
-  display_width = W * SAR
-  scale = 1080 / H
-  target_W = round(display_width * scale / 2) * 2     # even, for yuv420p
-  target_H = 1080
-  If target_W > 1920: target_W = 1920, target_H = round(1920 / display_width * H / 2) * 2  # cap width
-  Pillarbox: pad=1920:1080:(ow-iw)/2:(oh-ih)/2  (only if target_W < 1920)
+Given source W×H, SAR, canvas limit 1920×1080:
+  display_W = W * SAR
+  # Fit by height first (standard case):
+  scale_h   = 1080 / H
+  target_W  = round(display_W * scale_h / 2) * 2      # even, for yuv420p
+  target_H  = 1080
+  # If the result is wider than 1920, fit by width instead:
+  if target_W > 1920:
+    scale_w  = 1920 / display_W
+    target_W = 1920
+    target_H = round(H * scale_w / 2) * 2             # even
+  # Encode at target_W × target_H — no pad, no bars in the file.
+  # scale=<target_W>:<target_H>, setsar=1
 ```
 
-Examples: 720×480 (4:3) → 1620×1080 pillarboxed to 1920×1080. 720×360 (2.39:1 anamorphic) → 1920×1080 exact. 640×480 (4:3) → 1440×1080 pillarboxed. All via `scale` + `pad` + `setsar=1` — never `scale=1920:1080` (stretch).
+Corrected examples:
+- 640×480 (4:3, SAR 1) → **1440×1080** (TV pillarboxes the sides).
+- 720×480 with SAR 8:9 (true 4:3 display) → **1440×1080**.
+- 1920×804 (2.39:1, SAR 1) → **1920×804** (TV letterboxes top/bottom).
+- 720×360 (2:1, SAR 1) → 2160-wide would exceed 1920 → **1920×960** *(the old plan's "720×360 → 1920×1080 exact" was wrong — 720×360 is 2:1, not 2.39:1, and stretching it to 1080 tall distorts it)*.
+- 1440×1080 anamorphic (SAR 4:3 → display 1920×1080) → **1920×1080** exactly, no bars.
+
+All via `scale` + `setsar=1` — never `scale=1920:1080` (stretch), never `pad` (baked bars).
 
 ### 4.5 Encoder Fallback Chain + VBV Bitrate Cap
 
@@ -429,7 +467,11 @@ Probe (per encoder, per codec, at first launch):
 ```powershell
 ffmpeg -hide_banner -loglevel error -f lavfi -i color=s=256x256:d=0.1 -c:v <encoder> -f null -
 ```
-Exit 0 = usable. Result cached in `settings.json` keyed by FFmpeg binary fingerprint. Mid-chunk failure → delete partial chunk → retry same chunk on next encoder in chain → log fallback.
+Exit 0 = usable. Result cached in `settings.json` keyed by FFmpeg binary fingerprint.
+
+**Encoder locking (mandatory — Fix 2):** the probe result picks **one** encoder for the whole job *before chunk 0 is encoded*, and that encoder is recorded in `job_state.json` (`"encoder": "h264_qsv"`). Every chunk and the final concat use exactly that encoder — **outputs of two different encoders are never mixed inside a `-c:v copy` concat** (mismatched SPS/PPS/SPS timing from `h264_qsv` + `libx264` produce unplayable joins).
+- Mid-chunk transient failure → delete partial chunk → retry **the same encoder** (up to 3 attempts).
+- Encoder fails **permanently** (driver reset, device lost) → the job pauses with a user prompt: *"Hardware encoder `<X>` failed. Restart the job with `<next in chain>`?"* Accepting **restarts cleanly from chunk 0 with the fallback encoder** (done chunks from the failed encoder are discarded — they cannot be concatenated with the new encoder's output). Never silently continue with a different encoder mid-job.
 
 #### VBV ceiling formulas
 
@@ -446,25 +488,30 @@ maxrate_kbps       = video_bitrate_kbps
 bufsize_kbps       = 2 * video_bitrate_kbps        # 2 s VBV buffer
 ```
 
-Encoder flags (uniform across all encoders):
+**Rate-control mode: Capped Quality / VBR — NOT strict CBR.** Strict CBR (`-minrate`, `nal-hrd=cbr`) is deliberately removed: it wastes bitrate on static scenes and chokes high-motion scenes. Instead every encoder uses CRF/CQ (quality) as the base with a VBV ceiling (`-maxrate` + `-bufsize`) so bitrate scales freely between scenes while the size cap always holds.
+
+Encoder flags (all encoders, capped VBR):
 
 ```text
-# libx264 / libx265 (software fallback):
--b:v <video_bitrate_kbps>k -maxrate <maxrate_kbps>k -bufsize <bufsize_kbps>k
--minrate <video_bitrate_kbps>k -preset <medium|veryfast per priority>
--x264-params nal-hrd=cbr:force-cfr=1  (or -x265-params nal-hrd=cbr)
+# libx264 / libx265 (software fallback) — CRF + VBV ceiling:
+-crf <mapped_crf> -maxrate <maxrate_kbps>k -bufsize <bufsize_kbps>k
+-preset <medium|veryfast per priority>
+# (NO -minrate, NO nal-hrd=cbr — VBV ceiling alone enforces the size budget)
 
-# NVENC:
--b:v <v>k -maxrate <v>k -bufsize <2v>k -rc vbr -preset p4 -profile high -level 4.2
+# NVENC — capped VBR:
+-p4 -rc vbr -cq <mapped_cq> -maxrate <maxrate_kbps>k -bufsize <bufsize_kbps>k
+-profile high -level 4.2
 
-# QSV:
--b:v <v>k -maxrate <v>k -bufsize <2v>k -global_quality <mapped> -preset slow
+# QSV — capped quality:
+-global_quality <mapped_q> -maxrate <maxrate_kbps>k -bufsize <bufsize_kbps>k
+-preset medium
 
-# AMF:
--b:v <v>k -maxrate <v>k -bufsize <2v>k -quality balanced -rc cbr
+# AMF — peak VBR (vbr_peak respects maxrate):
+-quality balanced -rc vbr_peak -b:v <video_bitrate_kbps>k
+-maxrate <maxrate_kbps>k -bufsize <bufsize_kbps>k
 ```
 
-**Quality → bitrate mapping (defaults, user-overridable):**
+**Quality → VBV ceiling mapping (defaults, user-overridable):**
 
 | Quality | H.264 target | H.265 target | Notes |
 |---------|-------------|-------------|-------|
@@ -474,9 +521,9 @@ Encoder flags (uniform across all encoders):
 | Budget 3 GB / 4 GB / 6 GB | computed | computed | Formula above; VBV enforces the cap. |
 
 **Worked example:** 2.5 h movie (9000 s), 3 GB budget, 192 kbps audio:
-`video = (3×1024³×8/9000/1000 − 192) × 0.98 = (2796 − 192) × 0.98 ≈ 2552 kbps` → `-b:v 2552k -maxrate 2552k -bufsize 5104k`. Output ≈ 2.9 GB. Never 30 GB.
+`video_cap = (3×1024³×8/9000/1000 − 192) × 0.98 = (2796 − 192) × 0.98 ≈ 2552 kbps` → capped VBR flags `-crf <mapped> -maxrate 2552k -bufsize 5104k` (x264) / `-cq <mapped> -maxrate 2552k -bufsize 5104k` (NVENC). Quality-priority scenes get more, static scenes get less; the ceiling guarantees ≈ 2.9 GB output, never 30 GB.
 
-**Live estimator** (`estimator.rs`): recomputes on every slider move — shows projected GB, video kbps, audio kbps, duration, and a green/amber/red disk-space verdict. Formula is identical to the encoder flags (single source of truth).
+**Live estimator** (`estimator.rs`): recomputes on every slider move — shows projected GB, video kbps, audio kbps, duration, and a green/amber/red disk-space verdict against the **2.2× estimated output** pre-flight requirement (§4.6). Formula is identical to the encoder flags (single source of truth).
 
 ### 4.6 Chunking + Auto-Cleanup + Audio-Remux State Machine
 
@@ -498,7 +545,7 @@ Encoder flags (uniform across all encoders):
 # Chunk i: input-seek (-ss before -i), decode, filter, encode, NO audio (video-only)
 ffmpeg -hide_banner -ss <start_i> -t <duration_i> -i "C:\Movies\master.mkv" \
   -map 0:v:0 -vf "<filtergraph>" \
-  -c:v <encoder> -b:v <v>k -maxrate <v>k -bufsize <2v>k \
+  -c:v <encoder> -crf <mapped> -maxrate <v>k -bufsize <2v>k \
   -pix_fmt yuv420p -r <native_fps> -an -f matroska -y "chunks\chunk_0001.mkv"
 ```
 
@@ -506,6 +553,12 @@ ffmpeg -hide_banner -ss <start_i> -t <duration_i> -i "C:\Movies\master.mkv" \
 - `-r <native_fps>` preserves cadence (23.976 stays 23.976). No `fps` filter unless 24p Conform is explicitly enabled.
 - Intermediate chunks are **MKV** (no moov atom issues, concat-safe). Only the final output is MP4/MKV per §4.2.
 - `-progress pipe:2` streams `frame/fps/time/speed` for telemetry.
+
+**Exact PTS / frame-count boundary math (no drift accumulation across 30–40 chunks):**
+- Chunk `i` covers `[start_i, end_i)` in **master timebase** (`1/1000` or stream timebase from ffprobe). Expected frame count: `frames_i = round((end_i − start_i) × fps)` where `fps = r_frame_rate` (e.g. 24000/1001) — computed with rational arithmetic (`num/den` integers), never floating-point seconds, so rounding error cannot accumulate.
+- Each chunk's first packet PTS must be `start_i` (post-`setpts=PTS-STARTPTS` + `-output_ts_offset`): we pass `-output_ts_offset <start_i>` on chunk encode so every chunk's timestamps are already on the master timeline. Concat then produces one continuous timeline **by construction** — boundaries are exact, not drifted.
+- Per-chunk verify records `frame_count`; the sum of all `frame_count`s must equal `round(total_duration × fps)` within ±1 frame (rounding slack) — checked before stitch. Any larger mismatch marks the offending chunk `verify-fail` and re-encodes it.
+- Audio is never chunked (§4.6 stitch muxes it once from the master), so A/V drift at joins is structurally impossible; the ≤ 50 ms final-duration check (below) is the backstop.
 
 #### State machine (per chunk)
 
@@ -529,20 +582,27 @@ pending ──► encoding ──► verifying ──► done ──► (purge t
 
 #### Final stitch (glitch-free, lossless)
 
-```powershell
-# 1. Concat all verified video chunks losslessly (concat demuxer, -c:v copy)
-#    list.txt contains bare filenames (relative to list file — smelt PR #15 lesson)
-ffmpeg -f concat -safe 0 -i "chunks\concat.txt" -c:v copy -f matroska -y "final_video.mkv"
+**Single-command stitch (concat + master audio/subtitle remux in ONE FFmpeg run — no `final_video.mkv` ever exists):**
 
-# 2. Mux untouched audio + subtitles from master (no re-encode, no clicks/drift)
-ffmpeg -i "final_video.mkv" -i "C:\Movies\master.mkv" \
-  -map 0:v:0 -map 1:a -map 1:s -map 1:d? \
-  -c:v copy -c:a copy -c:s copy -movflags +faststart \
-  -y "C:\Movies\master_RESTORED_1080p.mp4"   # or .mkv if subs require it
+```powershell
+# Input 0 = lossless concat of verified video chunks (concat demuxer)
+#   list.txt contains bare filenames (relative to list file — smelt PR #15 lesson)
+# Input 1 = the original master (audio + subtitles read from here, untouched)
+ffmpeg -f concat -safe 0 -i "chunks\concat.txt" -i "C:\Movies\master.mkv" \
+  -map 0:v:0 -map 1:a? -map 1:s? \
+  -c:v copy -c:a copy \
+  -c:s copy \                       # MKV output path (auto-selected when subs exist)
+  -movflags +faststart \            # MP4 path only (no subtitle streams present)
+  -y "C:\Movies\master_RESTORED_1080p.mkv"   # or .mp4 per container rule below
 ```
 
-- Audio is **never segmented** — it is muxed once from the master at the end. This eliminates boundary clicks and A/V drift by construction.
-- **Purge temporary upscaled chunks only after final output verification passes** (`ffprobe` on final: video+audio present, duration ≈ master duration ±2 s, playable). Then delete `chunks\*.mkv` + `concat.txt`, keep `job_state.json` (marked `complete`) for audit.
+- **Why one command:** the old two-step (concat → `final_video.mkv`, then remux) copied the entire upscaled video twice on disk (peak temp ≈ 3× final size). Concat + remux in a single run means the video stream is only ever written once — **peak temp ≈ 2× final size** (1× chunks + 1× final output).
+- **`-map 1:a? -map 1:s?` (optional-map syntax):** movies with **no subtitle streams never crash** on `-map 1:s` (and audio-less files survive `-map 1:a?` too). All audio tracks are copied; all subtitle streams are copied when the container allows.
+- **Subtitle/container rule (Fix 1):** `-c:s copy` is used **only for MKV**. The app **auto-selects MKV whenever any subtitle stream exists** — zero exceptions, zero mux failures. If the user explicitly forces MP4, text subs are transcoded (`-c:s mov_text` for SRT; ASS also `mov_text` with a styling-loss warning); PGS/VobSub force MKV regardless. `-c:s copy` of SRT into MP4 is never attempted.
+- Audio is **never segmented** — it is muxed once from the master in this same command. Boundary clicks and A/V drift are eliminated by construction.
+- **Final verification — ≤ 50 ms (Fix 2):** `ffprobe` on the final output must report `|duration_final − duration_master| ≤ 0.050 s` (was ±2 s), plus video+audio present, `sum(chunk frame_count)` ± 1 frame, and a decode probe passing. Tight because chunk PTS math (§4.6) is exact — a >50 ms drift means a real bug, not tolerance slack.
+- **Purge only after verification passes:** delete `chunks\*.mkv` + `concat.txt`, keep `job_state.json` (marked `complete`) for audit.
+- **Pre-flight disk-space check = 2.2× estimated output size (Fix 1):** required free space on the work volume ≥ `2.2 × estimated_output_bytes` (≈1× chunks + 1× final + 10% margin, replaces the old 3×-peak assumption). Checked before chunk 0 and re-checked before the stitch step; a shortfall blocks/pauses with a clear message.
 - Output filename: `<source-stem>_RESTORED_1080p.<ext>` next to the source (never overwrites the source). Read-only source guarantee: the app opens the source with read-only access only; any write attempt to the source path is a hard error.
 
 ### 4.7 15-Second Preview Studio Pipeline
@@ -552,14 +612,18 @@ ffmpeg -i "final_video.mkv" -i "C:\Movies\master.mkv" \
 ffmpeg -hide_banner -ss <timestamp> -t 15 -i "C:\Movies\master.mkv" \
   -map 0:v:0 -vf "<filtergraph>" \
   -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p -an \
-  -y "%LOCALAPPDATA%\ReelRevive\preview\preview_restored.mp4"
+  -y "%LOCALAPPDATA%\FilmSutra\preview\preview_restored.mp4"
 
 # Before preview (TV-style scaling only — lanczos, no restoration)
+#   FIX: uses the SAME aspect-preserving <W>×<H> target math as the restored
+#   preview (§4.4) — NOT scale=1920:1080 (which stretched/was inconsistent).
 ffmpeg -hide_banner -ss <timestamp> -t 15 -i "C:\Movies\master.mkv" \
-  -map 0:v:0 -vf "scale=1920:1080:flags=lanczos,format=yuv420p" \
+  -map 0:v:0 -vf "scale=<W>:<H>:flags=lanczos,format=yuv420p,setsar=1" \
   -c:v libx264 -preset ultrafast -crf 18 -an \
-  -y "%LOCALAPPDATA%\ReelRevive\preview\preview_before.mp4"
+  -y "%LOCALAPPDATA%\FilmSutra\preview\preview_before.mp4"
 ```
+
+`<W>×<H>` is computed by the exact §4.4 function (`scale_to_target()`) from the same source probe the restored preview uses — so both sides of the split-screen have identical dimensions, identical SAR, and identical framing; the divider compare is pixel-aligned.
 
 - **Quick-jump buttons:** Mid-movie (50%), Dark scene (auto-detected via `signalstats` YAVG < threshold on a 10 s scan), Close-up dialogue (center-crop sharpness heuristic — or manual timestamp fallback). All three seek to a timestamp and render the 15 s pair.
 - **Split-screen compare:** two `<video>` elements, draggable vertical divider (CSS clip-path), synchronized play/pause (single clock drives both), frame stepping (±1 frame via `currentTime` nudge), 100%/200% zoom (CSS transform + pan). No frame dumps — the previews are the only files, and they live in the app-data preview dir (purged on job start).
@@ -626,7 +690,7 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 **Work:**
 - Generate 5–6 mockup images per §5 (Concepts A–F), each showing Import → Preview → Encode → Done.
 - One-page comparison sheet + recommendation.
-- Lock: product name (§1), UI concept (or hybrid), bundle ID, icon direction.
+- Lock: product name (**FilmSutra — already locked**), UI concept (or hybrid), bundle ID (`com.filmsutra.app`), icon direction.
 
 **Acceptance criteria:**
 - [ ] 6 mockups delivered at 1920×1080, genuinely distinct (not palette swaps of one layout).
@@ -661,11 +725,11 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 - `chunker.rs`: keyframe-aligned 5-minute slicing (§4.6).
 - `job.rs`: `job_state.json` atomic read/write + state machine (`pending → encoding → verifying → done → purge`).
 - Pause After Current Chunk + power-cut resume (startup detection + "Resume from Chunk N").
-- Final stitch (concat demuxer + audio/sub remux) + post-stitch verification + chunk purge.
+- Final stitch — **single FFmpeg command** (concat demuxer + master audio/sub remux together, `-map 1:a? -map 1:s?`, no intermediate `final_video.mkv`) + ≤ 50 ms post-stitch verification + chunk purge.
 - Read-only source enforcement (source opened read-only; write attempt = hard error).
 
 **Acceptance criteria:**
-- [ ] 10-minute test movie → 2 chunks, both verified, stitched output duration ≈ source ±2 s, frame count matches single-pass encode (no dropped B-frames).
+- [ ] 10-minute test movie → 2 chunks, both verified, stitched output duration within **≤ 50 ms** of source, frame count matches single-pass encode (no dropped B-frames).
 - [ ] Kill the app mid-chunk-2 → relaunch → "Resume from Chunk 2" → completes without redoing Chunk 1.
 - [ ] Pause After Current Chunk stops cleanly; Resume continues.
 - [ ] Temp source chunks purged immediately after verification (disk usage monitored).
@@ -734,12 +798,12 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 | 3 | **Telecined 29.97 fps DVDs** (3:2 pulldown) | Deinterlacing a telecined source creates combing; wrong handling = judder. | `idet` + `field_order` + `telecine` detection. If telecined: offer `ivtc` (inverse telecine) → 23.976p as opt-in. Default: treat as progressive 29.97, do not deinterlace. |
 | 4 | **Corrupted timestamps / non-monotonic PTS** | Concat demuxer fails; A/V drift. | `setpts=PTS-STARTPTS` per chunk + `-copyts` audit. Pre-flight PTS scan (`ffprobe packet=pts_time` monotonic check). If corrupt: warn + offer "repair timestamps" (`-fflags +genpts`) pass. |
 | 5 | **Dual audio tracks** (Hindi + English, DTS + AC3) | Dropping a track; wrong default. | Probe all audio streams + language tags. Default: copy **all** audio tracks. UI shows track list with language/codec; user can deselect. `-map 1:a` (all) by default. |
-| 6 | **Subtitle compatibility** (PGS / ASS / VobSub / mov_text) | MP4 can't hold PGS/ASS → mux failure or silent drop. | Auto-container: MP4 if subs are MP4-safe, else MKV. `-c:s copy` always (never re-encode subs). UI explains the choice. ASS styling preserved (no burn-in). |
-| 7 | **Anamorphic / SAR ≠ 1** | Stretched image. | Scaling math (§4.4) bakes SAR via `scale` + `setsar=1`. Verified with 720×360 SAR 64:45 test clip. |
-| 8 | **4:3 / pillarbox** | Stretch or crop. | Pillarbox via `pad` (§4.4). Never `scale=1920:1080`. |
+| 6 | **Subtitle compatibility** (PGS / ASS / VobSub / mov_text) | MP4 can't hold PGS/ASS → mux failure or silent drop; SRT `-c:s copy` into MP4 also fails. | **Auto-select MKV whenever any subtitle stream exists** (§4.2/§4.6); `-c:s copy` only for MKV. Forced MP4: text subs → `-c:s mov_text`; PGS/VobSub → MKV regardless. `-map 1:s?` so sub-less files never crash. UI explains the choice; ASS styling preserved (no burn-in). |
+| 7 | **Anamorphic / SAR ≠ 1** | Stretched image. | Scaling math (§4.4) bakes SAR via `scale` + `setsar=1`. Verified with 720×480 SAR 8:9 test clip (→ 1440×1080). |
+| 8 | **4:3 / pillarbox** | Stretch or crop. | Fit proportionally inside 1920×1080 (§4.4) — e.g. 1440×1080 for 4:3, 1920×804 for 2.39:1. **No `pad`, no baked-in bars**; the TV handles letterboxing. Never `scale=1920:1080`. |
 | 9 | **Open-GOP / B-frame chunk boundaries** | Dropped frames at joins (smelt lesson). | Chunks encoded from master with `-ss/-t` (decoded), never `-c copy` split. Frame-count validation per chunk. |
 | 10 | **HDR sources** (rare in classics, possible in 2010s HD) | Washed-out SDR conversion. | Detect HDR (`color_transfer` / `color_primaries`). If HDR: warn + offer tone-map (`libplacebo tone_mapping`) or passthrough. Default presets assume SDR. |
-| 11 | **Multi-GB / 3.5 h movies** | OOM, disk full, multi-hour encode failure. | Chunked + resume + disk checker + VBV cap. Peak disk = 1 chunk + final output (never 2× source). |
+| 11 | **Multi-GB / 3.5 h movies** | OOM, disk full, multi-hour encode failure. | Chunked + resume + disk checker + VBV cap. Single-command stitch keeps peak temp ≈ 2× final size (no intermediate `final_video.mkv`); pre-flight requires **2.2× estimated output** free (§4.6). |
 | 12 | **iGPU thermal throttling** | Encode slows to crawl / driver reset. | `Semaphore(1)`, Eco mode, FSRCNNX-8 (fast shader) default on iGPU, HW encoder preferred over CPU. |
 | 13 | **Missing Vulkan / old GPU** | `libplacebo` fails. | Fallback: `scale=lanczos` + `unsharp` (CPU). Pre-flight check warns. App never crashes — degrades. |
 | 14 | **Source on read-only / network drive** | Write to source dir fails. | Output defaults to source dir but falls back to Documents with a prompt. Source is never written to. |
@@ -767,7 +831,7 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 
 These do not block `PLAN.md` approval, but must be locked at the indicated gates:
 
-1. **Product name** (§1) — lock at **Gate 1**. Default: *ReelRevive*.
+1. **Product name** (§1) — **LOCKED: *FilmSutra*** (`com.filmsutra.app`).
 2. **UI concept** (§5) — lock at **Gate 1**. Default: no default — user picks.
 3. **FFmpeg pin** — exact BtbN release + SHA-256 — lock at **Gate 2** (build time).
 4. **Default shader** (FSRCNNX-16 vs FSRCNNX-8 vs ArtCNN) — lock at **Gate 2** after iGPU thermal test.
@@ -776,4 +840,4 @@ These do not block `PLAN.md` approval, but must be locked at the indicated gates
 
 ---
 
-*End of PLAN.md — Awaiting explicit user authorization before Phase 1. No code has been written.*
+*End of PLAN.md — Phase 1 UI mockups authorized and in progress; Gate 1 (UI concept pick) pending. No application code has been written.*
