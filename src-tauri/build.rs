@@ -9,7 +9,7 @@
 //!    failures for release builds.
 
 fn main() {
-    tauri_build::build()
+    tauri_build::build();
 
     println!("cargo:rerun-if-env-changed=FILMSUTRA_STRICT_SIDECAR");
     println!("cargo:rerun-if-changed=binaries");
