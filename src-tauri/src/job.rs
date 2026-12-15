@@ -63,6 +63,30 @@ pub enum JobPhase {
     Failed,
 }
 
+fn default_true() -> bool {
+    true
+}
+
+/// Total size of the regular files directly inside `dir` (chunk staging
+/// usage for the temp-disk bar — one readdir per progress block).
+fn dir_size(dir: &Path) -> u64 {
+    let mut total = 0u64;
+    if let Ok(rd) = fs::read_dir(dir) {
+        for e in rd.flatten() {
+            if let Ok(md) = e.metadata() {
+                if md.is_file() {
+                    total += md.len();
+                }
+            }
+        }
+    }
+    total
+}
+
+fn default_priority() -> PriorityMode {
+    PriorityMode::Balanced
+}
+
 /// Read-only source guarantee: the exact identity of the source at probe time.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SourceFingerprint {
@@ -148,6 +172,15 @@ pub struct JobState {
     /// job_state.json files resumable (they resume on vk:0).
     #[serde(default)]
     pub vk_index: u32,
+    /// Track toggles from the Import screen (Phase 5). Defaults keep older
+    /// job_state.json files fully resumable (both tracks included).
+    #[serde(default = "default_true")]
+    pub include_audio: bool,
+    #[serde(default = "default_true")]
+    pub include_subs: bool,
+    /// OS priority for resume (Eco/Balanced/Full Speed).
+    #[serde(default = "default_priority")]
+    pub priority: PriorityMode,
     pub target_chunk_s: f64,
     pub output_path: String,
     pub chunks: Vec<ChunkState>,
@@ -156,7 +189,7 @@ pub struct JobState {
     pub updated_at: u64,
 }
 
-fn now_unix() -> u64 {
+pub fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -245,6 +278,48 @@ pub enum JobOutcome {
     Paused,
 }
 
+/// Events a running job pushes to the UI (commands.rs forwards them to the
+/// WebView via `app.emit` — telemetry is push-only, zero polling, §3.2).
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum JobEvent {
+    /// Fine-grained FFmpeg progress inside the current chunk (emitted once
+    /// per `-progress` block ≈ every 0.5 s — never per line).
+    Progress {
+        job_id: String,
+        chunk_index: usize,
+        chunk_total: usize,
+        frame: u64,
+        fps: f64,
+        out_time_s: f64,
+        chunk_duration_s: f64,
+        temp_bytes: u64,
+        free_bytes: u64,
+    },
+    /// Full chunk-grid snapshot at every state transition (encode/verify/
+    /// stitch/pause/fail) — the `01..36` grid renders from this alone.
+    Chunks {
+        job_id: String,
+        phase: JobPhase,
+        chunks: Vec<ChunkState>,
+        output_path: String,
+        last_error: Option<String>,
+    },
+    /// One FFmpeg stderr line for the collapsible log drawer.
+    Log { job_id: String, line: String },
+    /// Terminal event: the runner thread is done (and has cleared itself
+    /// from the active-job slot).
+    Finished {
+        job_id: String,
+        outcome: String,
+        output_path: String,
+        error: Option<String>,
+    },
+}
+
+/// Shared event sink installed by the Tauri command layer.
+pub type JobHook = std::sync::Arc<dyn Fn(JobEvent) + Send + Sync>;
+
 pub struct JobRunner {
     pub state: JobState,
     cfg: JobConfig,
@@ -253,6 +328,10 @@ pub struct JobRunner {
     crash_after_chunk: Option<usize>,
     /// Test hook: request pause right after chunk N is persisted.
     pause_after_chunk: Option<usize>,
+    /// Push-only telemetry sink (Phase 5): installed by the command layer.
+    event_hook: Option<JobHook>,
+    /// PID of the ffmpeg child currently encoding — `cancel_job` kills it.
+    child_pid: std::sync::Arc<std::sync::Mutex<Option<u32>>>,
 }
 
 // Local alias so the struct stays readable without importing Arc everywhere.
@@ -270,6 +349,8 @@ impl JobRunner {
         threads: u32,
         x264_preset: &str,
         use_gpu: bool,
+        include_audio: bool,
+        include_subs: bool,
         cfg: JobConfig,
     ) -> Result<Self, String> {
         let source = absolute(source);
@@ -298,7 +379,9 @@ impl JobRunner {
             })
             .collect();
 
-        let output = output_path_for(&source, !probe.subtitles.is_empty());
+        // Container follows the SUBTITLE TOGGLE (Phase 5 Import screen):
+        // subs mapped → MKV, otherwise MP4 + faststart.
+        let output = output_path_for(&source, include_subs && !probe.subtitles.is_empty());
 
         // Gate 4 fold-in 5: hard pre-flight — the job may not start unless
         // the work/output volume holds `2.2 ×` the Hard Max Size Cap (chunk
@@ -349,6 +432,9 @@ impl JobRunner {
             x264_preset: x264_preset.to_string(),
             use_gpu,
             vk_index,
+            include_audio,
+            include_subs,
+            priority: cfg.priority,
             target_chunk_s: cfg.target_chunk_s,
             output_path: output.to_string_lossy().into_owned(),
             chunks,
@@ -380,7 +466,45 @@ impl JobRunner {
             pause,
             crash_after_chunk: None,
             pause_after_chunk: None,
+            event_hook: None,
+            child_pid: std::sync::Arc::new(std::sync::Mutex::new(None)),
         })
+    }
+
+    /// Install the push-only telemetry sink (Phase 5 — no polling).
+    pub fn set_event_hook(&mut self, hook: JobHook) {
+        self.event_hook = Some(hook);
+    }
+
+    /// Shared pause flag — the command layer can request a clean stop
+    /// between chunks from another thread without `&mut self`.
+    pub fn pause_flag(&self) -> ArcBool {
+        self.pause.clone()
+    }
+
+    /// Shared slot holding the PID of the ffmpeg child currently encoding
+    /// (cancel kills it; cleared when the child exits).
+    pub fn child_pid_slot(&self) -> std::sync::Arc<std::sync::Mutex<Option<u32>>> {
+        self.child_pid.clone()
+    }
+
+    /// Forward one event if a sink is installed.
+    pub fn emit(&self, ev: JobEvent) {
+        if let Some(hook) = &self.event_hook {
+            hook(ev);
+        }
+    }
+
+    /// Snapshot of the chunk grid + phase for a `JobEvent::Chunks`.
+    pub fn emit_chunks(&self) {
+        let phase = self.state.phase;
+        self.emit(JobEvent::Chunks {
+            job_id: self.state.job_id.clone(),
+            phase,
+            chunks: self.state.chunks.clone(),
+            output_path: self.state.output_path.clone(),
+            last_error: self.state.last_error.clone(),
+        });
     }
 
     pub fn set_crash_after_chunk(&mut self, index: Option<usize>) {
@@ -409,6 +533,11 @@ impl JobRunner {
         save_state(&self.state, &self.cfg.work_dir)
     }
 
+    /// Job work dir (state + chunks live here; used by the command layer).
+    pub fn work_dir(&self) -> &Path {
+        &self.cfg.work_dir
+    }
+
     /// Drive the job: encode → verify → (pause?) … → stitch → verify → purge.
     /// Returns `Complete` when the final output passed verification, `Paused`
     /// when a pause request was honored between chunks.
@@ -420,6 +549,7 @@ impl JobRunner {
             // Allow explicit retry: reset phase; exhausted chunks still fail.
             self.state.phase = JobPhase::Running;
         }
+        self.emit_chunks();
 
         loop {
             // Pause is honored AFTER the current chunk, before starting the
@@ -428,6 +558,7 @@ impl JobRunner {
                 self.state.phase = JobPhase::Paused;
                 self.state.pause_requested = true;
                 self.save()?;
+                self.emit_chunks();
                 return Ok(JobOutcome::Paused);
             }
 
@@ -446,6 +577,7 @@ impl JobRunner {
                     .unwrap_or_else(|| format!("chunk {} failed permanently", idx + 1));
                 self.state.phase = JobPhase::Failed;
                 self.save()?;
+                self.emit_chunks();
                 return Err(msg);
             }
 
@@ -459,6 +591,7 @@ impl JobRunner {
             match self.encode_and_verify(idx) {
                 Ok(()) => {
                     self.save()?;
+                    self.emit_chunks();
                     if self.crash_after_chunk == Some(idx) {
                         // Simulated power cut: state on disk already has this
                         // chunk `done`; nothing else is written.
@@ -476,6 +609,7 @@ impl JobRunner {
                         self.state.phase = JobPhase::Failed;
                         self.state.last_error = Some(msg.clone());
                         self.save()?;
+                        self.emit_chunks();
                         return Err(format!(
                             "chunk {} failed after {MAX_ATTEMPTS} attempts: {msg}",
                             idx + 1
@@ -484,6 +618,7 @@ impl JobRunner {
                     ch.status = ChunkStatus::Pending;
                     self.state.last_error = Some(msg.clone());
                     self.save()?;
+                    self.emit_chunks();
                 }
             }
         }
@@ -495,6 +630,7 @@ impl JobRunner {
         // Single-command stitch (§4.6) + final verification + purge.
         self.state.phase = JobPhase::Stitching;
         self.save()?;
+        self.emit_chunks();
         self.state.source.verify_unchanged()?;
         self.stitch()?;
         let summary = self.verify_stitch()?;
@@ -507,6 +643,7 @@ impl JobRunner {
             summary.frames, summary.duration_s, DURATION_TOLERANCE_S
         ));
         self.save()?;
+        self.emit_chunks();
         Ok(JobOutcome::Complete)
     }
 
@@ -536,7 +673,16 @@ impl JobRunner {
         self.save()?;
 
         // ---- ffmpeg argv (PLAN §4.6 per-chunk encode) ----
-        let mut args: Vec<String> = vec!["-hide_banner".into(), "-y".into()];
+        // `-progress pipe:2`: machine-readable telemetry on stderr (the
+        // single push-only source, §3.2); `-nostats` drops the \r spam so
+        // stderr = progress blocks + real log/error lines only.
+        let mut args: Vec<String> = vec![
+            "-hide_banner".into(),
+            "-y".into(),
+            "-progress".into(),
+            "pipe:2".into(),
+            "-nostats".into(),
+        ];
         if self.state.use_gpu {
             // PLAN fix 3: explicit device handoff for the hwupload path.
             // Fold-in 2: instance index resolved by preflight at create.
@@ -598,30 +744,91 @@ impl JobRunner {
 
         let mut cmd = Command::new(&self.cfg.ffmpeg);
         cmd.args(&args);
+        cmd.stderr(std::process::Stdio::piped()); // live telemetry (§3.2)
         if self.state.use_gpu {
             if let Some(dir) = &self.cfg.shaders_dir {
                 cmd.current_dir(dir);
             }
         }
-        let child = cmd
+        let mut child = cmd
             .spawn()
             .map_err(|e| format!("spawn ffmpeg for chunk {}: {e}", idx + 1))?;
         let _ = crate::priority::apply_to_pid(child.id(), self.cfg.priority);
-        let res = child
-            .wait_with_output()
-            .map_err(|e| format!("wait ffmpeg chunk {}: {e}", idx + 1))?;
-        if !res.status.success() {
-            let tail = String::from_utf8_lossy(&res.stderr)
-                .lines()
-                .rev()
-                .take(6)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect::<Vec<_>>()
-                .join(" | ");
+        {
+            let mut slot = self.child_pid.lock().unwrap_or_else(|e| e.into_inner());
+            *slot = Some(child.id());
+        }
+
+        // Reader thread owns the child: drains stderr, parses `-progress`
+        // blocks (one Progress event ≈ every 0.5 s), forwards real log
+        // lines, then waits for exit. The main thread just joins — so the
+        // UI stream never blocks chunk processing.
+        let hook = self.event_hook.clone();
+        let job_id = self.state.job_id.clone();
+        let chunk_index = idx;
+        let chunk_total = self.state.chunks.len();
+        let chunk_duration_s = end - start;
+        let out_path = out.clone();
+        let work_dir = self.cfg.work_dir.clone();
+        let base_temp = dir_size(&self.cfg.work_dir.join("chunks"));
+        let pid_slot = self.child_pid.clone();
+        let reader = std::thread::spawn(move || {
+            let stderr = child.stderr.take().expect("stderr piped");
+            let mut prog = crate::telemetry::Progress::default();
+            let mut tail: Vec<String> = Vec::new();
+            {
+                use std::io::BufRead;
+                let buf = std::io::BufReader::new(stderr);
+                for line in buf.lines().map_while(Result::ok) {
+                    if line.trim_start().starts_with("progress=") {
+                        crate::telemetry::parse_line(&line, &mut prog);
+                        if let Some(hook) = &hook {
+                            let temp = base_temp
+                                + std::fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
+                            let free = fs2::available_space(&work_dir).unwrap_or(0);
+                            hook(JobEvent::Progress {
+                                job_id: job_id.clone(),
+                                chunk_index,
+                                chunk_total,
+                                frame: prog.frame,
+                                fps: prog.fps,
+                                out_time_s: prog.out_time_us as f64 / 1e6,
+                                chunk_duration_s,
+                                temp_bytes: temp,
+                                free_bytes: free,
+                            });
+                        }
+                    } else if !line.trim().is_empty()
+                        && !crate::telemetry::is_progress_line(&line)
+                    {
+                        if let Some(hook) = &hook {
+                            hook(JobEvent::Log {
+                                job_id: job_id.clone(),
+                                line: line.clone(),
+                            });
+                        }
+                        tail.push(line);
+                        if tail.len() > 40 {
+                            tail.remove(0);
+                        }
+                    }
+                }
+            }
+            let status = child.wait();
+            {
+                let mut slot = pid_slot.lock().unwrap_or_else(|e| e.into_inner());
+                *slot = None;
+            }
+            (tail, status)
+        });
+        let (tail_lines, wait_res) = reader
+            .join()
+            .map_err(|_| "ffmpeg reader thread panicked".to_string())?;
+        let status = wait_res.map_err(|e| format!("wait ffmpeg chunk {}: {e}", idx + 1))?;
+        if !status.success() {
+            let tail = tail_lines.join(" | ");
             let _ = fs::remove_file(&out); // purge partial immediately
-            return Err(format!("ffmpeg exit {:?}: {tail}", res.status.code()));
+            return Err(format!("ffmpeg exit {:?}: {tail}", status.code()));
         }
 
         {
@@ -720,7 +927,10 @@ impl JobRunner {
         }
         fs::write(&concat, manifest).map_err(|e| format!("concat.txt: {e}"))?;
 
-        let has_subs = !self.state.probe.subtitles.is_empty();
+        // Track toggles (Phase 5 Import screen): when a track is toggled
+        // OFF its `-map` is omitted entirely — with any `-map` present,
+        // FFmpeg's automatic stream selection never re-adds it.
+        let subs_mapped = self.state.include_subs && !self.state.probe.subtitles.is_empty();
         let output = Path::new(&self.state.output_path);
         let mut args: Vec<String> = vec![
             "-hide_banner".into(),
@@ -735,22 +945,26 @@ impl JobRunner {
             self.state.source.path.clone(),
             "-map".into(),
             "0:v:0".into(),
-            "-map".into(),
-            "1:a?".into(),
-            "-map".into(),
-            "1:s?".into(),
-            "-c:v".into(),
-            "copy".into(),
-            "-c:a".into(),
-            "copy".into(),
         ];
-        if has_subs {
+        if self.state.include_audio {
+            args.push("-map".into());
+            args.push("1:a?".into());
+        }
+        args.push("-c:v".into());
+        args.push("copy".into());
+        if self.state.include_audio {
+            args.push("-c:a".into());
+            args.push("copy".into());
+        }
+        if subs_mapped {
+            args.push("-map".into());
+            args.push("1:s?".into());
             // MKV path: subtitle streams copy verbatim (Fix 1: `-c:s copy`
             // is only ever used for MKV — SRT into MP4 is never attempted).
             args.push("-c:s".into());
             args.push("copy".into());
         } else {
-            // MP4 path (no subtitle streams present): faststart moov.
+            // MP4 path (no subtitle streams mapped): faststart moov.
             args.push("-movflags".into());
             args.push("+faststart".into());
         }
@@ -833,15 +1047,18 @@ impl JobRunner {
             .streams
             .iter()
             .any(|s| s.codec_type.as_deref() == Some("audio"));
-        if !self.state.probe.audio.is_empty() && !has_audio {
+        if self.state.include_audio && !self.state.probe.audio.is_empty() && !has_audio {
             return Err("final output lost the master's audio".into());
         }
         let has_subs = parsed
             .streams
             .iter()
             .any(|s| s.codec_type.as_deref() == Some("subtitle"));
-        if !self.state.probe.subtitles.is_empty() && !has_subs {
+        if self.state.include_subs && !self.state.probe.subtitles.is_empty() && !has_subs {
             return Err("final output lost the master's subtitles".into());
+        }
+        if !self.state.include_subs && has_subs {
+            return Err("subtitle toggle is OFF but the output carries subtitles".into());
         }
 
         // Frame count: final vs sum(chunk frame_count) ±1, and vs the
@@ -1195,6 +1412,9 @@ mod tests {
             x264_preset: "medium".into(),
             use_gpu: false,
             vk_index: 0,
+            include_audio: true,
+            include_subs: true,
+            priority: PriorityMode::Balanced,
             target_chunk_s: 300.0,
             output_path: "/movies/x_RESTORED_1080p.mp4".into(),
             chunks: vec![ChunkState {

@@ -26,7 +26,9 @@ pub struct EncoderCache(pub std::sync::Mutex<encoder::EncoderCache>);
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(EncoderCache(std::sync::Mutex::new(encoder::EncoderCache::load())))
+        .manage(commands::ActiveJob::default())
         .invoke_handler(tauri::generate_handler![
             commands::probe_file,
             commands::detect_encoders,
@@ -37,6 +39,13 @@ pub fn run() {
             commands::estimate_size,
             commands::check_disk_space,
             commands::clear_preview,
+            commands::start_job,
+            commands::resume_job,
+            commands::pause_job,
+            commands::cancel_job,
+            commands::find_interrupted_job,
+            commands::reveal_output,
+            commands::list_shaders,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FilmSutra");
