@@ -7,12 +7,16 @@
 # for pinning. Use when re-pinning scripts/fetch-ffmpeg.ps1 (see its header)
 # or when the current pin fails the libplacebo guard.
 #
-# Trigger: gh workflow run probe-libplacebo.yml (manual only).
+# Trigger: push a `probe-*` tag (workflows are read from the pushed ref), or
+# gh workflow run probe-libplacebo.yml once the file exists on the default branch.
 
 name: probe-libplacebo
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'probe-*'
 
 jobs:
   probe:
