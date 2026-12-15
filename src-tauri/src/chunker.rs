@@ -171,14 +171,34 @@ mod tests {
 
     #[test]
     fn ss_arg_floors_to_microseconds() {
-        // f64 of 10.01 sits just below 10.01 → floor must not round up.
-        assert_eq!(ss_arg(10.01), "10.009999");
-        assert_eq!(ss_arg(0.0), "0.000000");
+        // The guarantee: the emitted string, parsed back as f64, NEVER
+        // exceeds the keyframe PTS — `-ss` can land on the keyframe or a
+        // hair before it, never after it (no backward snap to an earlier
+        // keyframe, no skipped IDR at a chunk seam).
+        for pts in [
+            10.01, // exact keyframe PTS at GOP boundary (240 frames @24000/1001)
+            20.02, // second boundary
+            0.0,
+            0.041708333333333336, // frame 1 — has a sub-µs fraction
+            0.20854166666666666,   // half-frame
+            5.0,
+            29.987999999999995,    // last frame of a 30 s 23.976 clip
+        ] {
+            let s = ss_arg(pts);
+            let back: f64 = s.parse().expect("ss_arg must emit a parseable number");
+            assert!(
+                back <= pts,
+                "ss_arg({pts}) = {s} parses to {back} which EXCEEDS the keyframe PTS"
+            );
+        }
+        // Fractional PTS floor down to the whole microsecond (never round up).
+        assert_eq!(ss_arg(0.041708333333333336), "0.041708");
         assert_eq!(ss_arg(0.20854166666666666), "0.208541");
-        // exact-µs values stay at (or one below) the exact value — never above
-        let s = ss_arg(5.0);
-        assert!(s == "5.000000" || s == "4.999999", "got {s}");
-        assert!(s.parse::<f64>().unwrap() <= 5.0);
+        assert_eq!(ss_arg(0.0), "0.000000");
+        // Exact-µs keyframes round-trip onto themselves (10.01×1e6 is exactly
+        // 10010000.0 in f64) — the seek hits that keyframe precisely.
+        assert_eq!(ss_arg(10.01), "10.010000");
+        assert_eq!(ss_arg(10.01).parse::<f64>().unwrap(), 10.01);
     }
 
     #[test]
