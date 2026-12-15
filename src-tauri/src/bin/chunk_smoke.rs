@@ -321,13 +321,18 @@ fn main() {
     });
 
     let a_pts = frame_pts(&ffprobe, &out_a);
-    let (a_frames, a_dur) = (a_pts.len(), media_duration(&ffprobe, &out_a));
+    let (a_frames, a_dur) = (
+        count_frames(&ffprobe, &out_a),
+        media_duration(&ffprobe, &out_a),
+    );
     let diag_a = format!(
-        "master={}({:.6},{:.6}) ref={} chunk0={} chunk1={}",
+        "stitched_true={} master_pkts={} master_grid={}({:.6},{:.6}) ref_true={} chunk0={} chunk1={}",
+        a_frames,
+        probe_a.video_packets,
         master_pts.len(),
         master_pts.first().copied().unwrap_or(-1.0),
         master_pts.get(1).copied().unwrap_or(-1.0),
-        ref_pts.len(),
+        ref_frames,
         st.chunks.first().map(|c| c.frame_count).unwrap_or(0),
         st.chunks.get(1).map(|c| c.frame_count).unwrap_or(0),
     );
@@ -339,12 +344,9 @@ fn main() {
     });
     checks.push(Check {
         name: "job A: frames within ±1 of single-pass reference AND master".into(),
-        ok: (a_frames as i64 - ref_frames as i64).abs() <= 1
-            && (a_frames as i64 - master_pts.len() as i64).abs() <= 1,
-        detail: format!(
-            "stitched={a_frames} reference={ref_frames} master={}",
-            master_pts.len()
-        ),
+        ok: (a_frames - ref_frames).abs() <= 1
+            && (a_frames as i64 - probe_a.video_packets as i64).abs() <= 1,
+        detail: format!("stitched={a_frames} reference={ref_frames} master_pkts={}", probe_a.video_packets),
     });
     let dur_ok = (a_dur - probe_a.duration_s).abs() <= job::DURATION_TOLERANCE_S;
     checks.push(Check {
@@ -402,13 +404,18 @@ fn main() {
     });
 
     let b_pts = frame_pts(&ffprobe, &out_b);
-    let (b_frames, b_dur) = (b_pts.len(), media_duration(&ffprobe, &out_b));
+    let (b_frames, b_dur) = (
+        count_frames(&ffprobe, &out_b),
+        media_duration(&ffprobe, &out_b),
+    );
     let diag_b = format!(
-        "master={}({:.6},{:.6}) ref={} chunk0={} chunk1={}",
+        "stitched_true={} master_pkts={} master_grid={}({:.6},{:.6}) ref_true={} chunk0={} chunk1={}",
+        b_frames,
+        probe_a.video_packets,
         master_pts.len(),
         master_pts.first().copied().unwrap_or(-1.0),
         master_pts.get(1).copied().unwrap_or(-1.0),
-        ref_pts.len(),
+        ref_frames,
         runner.state.chunks.first().map(|c| c.frame_count).unwrap_or(0),
         runner.state.chunks.get(1).map(|c| c.frame_count).unwrap_or(0),
     );
@@ -420,12 +427,9 @@ fn main() {
     });
     checks.push(Check {
         name: "job B: frames within ±1 of single-pass reference AND master".into(),
-        ok: (b_frames as i64 - ref_frames as i64).abs() <= 1
-            && (b_frames as i64 - master_pts.len() as i64).abs() <= 1,
-        detail: format!(
-            "stitched={b_frames} reference={ref_frames} master={}",
-            master_pts.len()
-        ),
+        ok: (b_frames - ref_frames).abs() <= 1
+            && (b_frames as i64 - probe_a.video_packets as i64).abs() <= 1,
+        detail: format!("stitched={b_frames} reference={ref_frames} master_pkts={}", probe_a.video_packets),
     });
     let dur_ok_b = (b_dur - probe_a.duration_s).abs() <= job::DURATION_TOLERANCE_S;
     checks.push(Check {
@@ -559,7 +563,11 @@ fn stream_info(ffprobe: &Path, file: &Path) -> Streams {
     s
 }
 
-/// Presentation-order PTS list (seconds) of every video frame.
+/// Presentation-order PTS list (seconds) of every video frame — read from
+/// CONTAINER PACKETS (`packet=pts_time`). The frame-level export silently
+/// omits pts for some frames on older FFmpeg builds (observed on 6.1: first
+/// frame + one arbitrary frame hidden), which corrupted grid comparisons;
+/// packet pts are always present for MP4/MKV.
 fn frame_pts(ffprobe: &Path, file: &Path) -> Vec<f64> {
     let (out, _, ok) = tools::capture(
         ffprobe,
@@ -569,7 +577,7 @@ fn frame_pts(ffprobe: &Path, file: &Path) -> Vec<f64> {
             "-select_streams",
             "v:0",
             "-show_entries",
-            "frame=pts_time",
+            "packet=pts_time",
             "-of",
             "csv=p=0",
             file.to_str().unwrap(),
@@ -599,6 +607,36 @@ fn frame_pts(ffprobe: &Path, file: &Path) -> Vec<f64> {
     }
     pts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     pts
+}
+
+/// True decoded frame count (`-count_frames`) — the number the ±1 acceptance
+/// compares; independent of pts export quirks.
+fn count_frames(ffprobe: &Path, file: &Path) -> i64 {
+    let (out, _, ok) = tools::capture(
+        ffprobe,
+        &[
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-count_frames",
+            "-show_entries",
+            "stream=nb_read_frames",
+            "-of",
+            "csv=p=0",
+            file.to_str().unwrap(),
+        ],
+    )
+    .unwrap_or_default();
+    if ok {
+        out.trim()
+            .lines()
+            .next()
+            .and_then(|l| l.trim().parse().ok())
+            .unwrap_or(0)
+    } else {
+        0
+    }
 }
 
 fn media_duration(ffprobe: &Path, file: &Path) -> f64 {
@@ -792,7 +830,7 @@ fn single_pass_encode(
         return 0;
     }
     let ffprobe = tools::resolve_tool("ffprobe").expect("ffprobe");
-    frame_pts(&ffprobe, out).len() as i64
+    count_frames(&ffprobe, out)
 }
 
 fn collect_ext(dir: &Path, exts: &[&str]) -> Vec<PathBuf> {
