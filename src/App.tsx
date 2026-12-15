@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   cancelJob,
@@ -6,6 +6,8 @@ import {
   clearPreview,
   detectEncoders,
   estimateSize,
+  exitApp,
+  exitJob,
   findInterruptedJob,
   listPresets,
   pauseJob,
@@ -28,6 +30,7 @@ import {
   type QuickJump,
   type SizeEstimate,
 } from "./api/tauri";
+import ClosePrompt from "./components/ClosePrompt";
 import DirectorSliders, { DEFAULT_SLIDERS } from "./components/DirectorSliders";
 import DoneScreen from "./components/DoneScreen";
 import EncodeStage, { type LiveProgress } from "./components/EncodeStage";
@@ -134,6 +137,11 @@ export default function App() {
   const [doneVerify, setDoneVerify] = useState<string | null>(null);
   const [finishedOutput, setFinishedOutput] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  // Phase 6 fold-in 2: close-while-encoding prompt.
+  const [closeAsk, setCloseAsk] = useState(false);
+  const [closeWaiting, setCloseWaiting] = useState(false);
+  const [closeBusy, setCloseBusy] = useState(false);
+  const closeWaitingRef = useRef(false);
 
   const customSelected = presets.find((p) => p.id === presetSel)?.custom ?? false;
 
@@ -181,6 +189,12 @@ export default function App() {
         setLogs((L) => (L.length > 900 ? [...L.slice(-800), ev.line] : [...L, ev.line]));
       } else if (ev.kind === "finished") {
         const { outcome, output_path, error: err } = ev;
+        if (closeWaitingRef.current) {
+          // "Pause & Exit": the boundary was reached — leave now.
+          closeWaitingRef.current = false;
+          void exitApp().catch(() => undefined);
+          return;
+        }
         if (outcome === "complete") {
           setFinishedOutput(output_path);
           setStage("done");
@@ -200,6 +214,54 @@ export default function App() {
       unlisten?.();
     };
   }, []);
+
+  // Close-while-encoding: backend prevents the close and asks the user.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let alive = true;
+    listen<void>("app-close-requested", () => {
+      if (alive) setCloseAsk(true);
+    })
+      .then((fn) => {
+        if (alive) unlisten = fn;
+        else fn();
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, []);
+
+  const closeKeepRunning = () => {
+    closeWaitingRef.current = false;
+    setCloseWaiting(false);
+    setCloseAsk(false);
+  };
+
+  const closePauseExit = async () => {
+    setCloseBusy(true);
+    try {
+      await exitJob("pause");
+      closeWaitingRef.current = true;
+      setCloseWaiting(true);
+    } catch (e) {
+      setError(String(e));
+      setCloseAsk(false);
+    } finally {
+      setCloseBusy(false);
+    }
+  };
+
+  const closeCancelExit = async () => {
+    setCloseBusy(true);
+    try {
+      await exitJob("cancel");
+    } catch {
+      // best effort — exit_app below still kills any live child.
+    }
+    void exitApp().catch(() => undefined);
+  };
 
   const resetLive = () => {
     setChunks([]);
@@ -836,6 +898,16 @@ export default function App() {
           chunksTotal={job.chunks_total}
           onOpenFolder={onOpenFolder}
           onNext={onNextMovie}
+        />
+      )}
+
+      {closeAsk && (
+        <ClosePrompt
+          waiting={closeWaiting}
+          busy={closeBusy}
+          onKeepRunning={closeKeepRunning}
+          onPauseExit={() => void closePauseExit()}
+          onCancelExit={() => void closeCancelExit()}
         />
       )}
 

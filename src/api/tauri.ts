@@ -272,3 +272,11 @@ export const revealOutput = (path: string) =>
   invoke<void>("reveal_output", { path });
 
 export const listShaders = () => invoke<string[]>("list_shaders");
+
+/** Close-request companion (Phase 6): "pause" waits for the chunk boundary;
+ *  "cancel" kills the child now and purges temp chunks. */
+export const exitJob = (mode: "pause" | "cancel") =>
+  invoke<void>("exit_job", { mode });
+
+/** Kill any live ffmpeg child, then exit the app (no orphans). */
+export const exitApp = () => invoke<void>("exit_app");

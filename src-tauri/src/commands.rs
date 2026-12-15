@@ -352,7 +352,11 @@ fn spawn_runner(app: &AppHandle, active: &ActiveJob, mut runner: JobRunner) -> J
     let output_path = handle.output_path.clone();
     *active.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
     std::thread::spawn(move || {
+        // Phase 6 fold-in 2: keep the machine awake for the whole job
+        // (display may sleep), reset on EVERY terminal path below.
+        crate::power::keep_awake(true);
         let result = runner.run();
+        crate::power::keep_awake(false);
         runner.emit_chunks();
         h.running.store(false, Ordering::SeqCst);
         if let Ok(mut slot) = active.0.lock() {
@@ -371,6 +375,64 @@ fn spawn_runner(app: &AppHandle, active: &ActiveJob, mut runner: JobRunner) -> J
         );
     });
     returned
+}
+
+/// Close-request companion (Phase 6 fold-in 2).
+///
+/// * `mode = "pause"` — set the pause flag only; the runner honors it at
+///   the next chunk boundary and the frontend exits on `Finished`.
+/// * `mode = "cancel"` — kill the child NOW, wait for the runner thread
+///   to finish its own state save (so `finalize_cancel` is the last
+///   writer), purge temp chunks, and mark the job cancelled.
+#[tauri::command]
+pub fn exit_job(active: State<'_, ActiveJob>, mode: String) -> Result<(), String> {
+    let handle = {
+        let slot = active.0.lock().unwrap_or_else(|e| e.into_inner());
+        slot.clone()
+    };
+    let Some(h) = handle else {
+        return Ok(()); // nothing in flight — plain close is fine
+    };
+    if mode == "cancel" {
+        h.pause.store(true, Ordering::SeqCst);
+        if let Ok(g) = h.child_pid.lock() {
+            if let Some(pid) = *g {
+                kill_pid(pid);
+            }
+        }
+        for _ in 0..50 {
+            if !h.running.load(Ordering::SeqCst) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        finalize_cancel(&h.work_dir)?;
+    } else {
+        // "Pause after chunk" — the runner thread resets keep-awake when
+        // run() returns; nothing else to do here.
+        h.pause.store(true, Ordering::SeqCst);
+    }
+    Ok(())
+}
+
+/// Final exit path: guarantee no ffmpeg child outlives the app
+/// (Phase 6 fold-in 2), then leave regardless of the close prompt.
+#[tauri::command]
+pub fn exit_app(app: AppHandle, active: State<'_, ActiveJob>) {
+    {
+        let slot = active.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(h) = slot.as_ref() {
+            if h.running.load(Ordering::SeqCst) {
+                h.pause.store(true, Ordering::SeqCst);
+                if let Ok(g) = h.child_pid.lock() {
+                    if let Some(pid) = *g {
+                        kill_pid(pid);
+                    }
+                }
+            }
+        }
+    }
+    app.exit(0);
 }
 
 fn kill_pid(pid: u32) {
