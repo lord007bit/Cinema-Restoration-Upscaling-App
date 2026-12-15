@@ -1,6 +1,6 @@
 # PLAN.md — FilmSutra: Windows 1080p Cinema Restoration & Upscaling App
 
-> **Status:** PLAN approved (PR #1). Gate 1 APPROVED — UI direction locked. Gate 2 APPROVED (`GATE-2-REPORT.md`). Gate 3 APPROVED (`GATE-3-REPORT.md`). **Gate 4 APPROVED** (`GATE-4-REPORT.md`) — Phase 5 (full Concept A Hybrid frontend) authorized with 3 fold-in fixes (budget cap ≤ budget, WebView2 preview/CSP hygiene, HDD-safe quick-jump 16/batch-4); **Default Size Policy locked: Quality Balanced + 1-click budget chips (Auto/3/4/6 GB/Custom)**. Phase 5 in progress — **stop at Gate 5**.
+> **Status:** PLAN approved (PR #1). Gate 1 APPROVED — UI direction locked. Gate 2 APPROVED (`GATE-2-REPORT.md`). Gate 3 APPROVED (`GATE-3-REPORT.md`). **Gate 4 APPROVED** (`GATE-4-REPORT.md`) — Phase 5 authorized with 3 fold-in fixes (budget cap ≤ budget, WebView2 preview/CSP hygiene, HDD-safe quick-jump 16/batch-4); **Default Size Policy locked: Quality Balanced + 1-click budget chips (Auto/3/4/6 GB/Custom)**. **Phase 5 COMPLETE (Commits A–D)** — `GATE-5-REPORT.md` **SUBMITTED — stop at Gate 5** (Phase 6 locked until approval).
 > **Product name (locked):** **FilmSutra** — *Threading classics into the future.* Bundle ID: `com.filmsutra.app`.
 > **UI direction (locked at Gate 1):** **Concept A — Projection Booth** (deep charcoal `#1A1512`, amber `#E8A33D`, cream `#F2E8D5`) + hybrid upgrades: compact color-coded numbered chunk grid `01..36` with collapsible FFmpeg log drawer (from Concept C), Fullscreen Preview toggle with floating translucent slider bar and very subtle grain texture (from Concept B), copy accuracy (1080p / native fps / size budget / VBV cap — no 4K placeholder labels). App icon: FilmSutra film-reel "F" mark (user-supplied).
 > **Platform:** Windows 11 desktop, 100% local / offline, zero Python / PyTorch / cloud dependencies.
@@ -805,7 +805,13 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 - [ ] UI matches the approved mockup (side-by-side review with user).
 - [ ] Keyboard + mouse usable; no layout breakage at 1366×768 (minimum window).
 
-**Gate 5:** User approves the UI. → Unlocks Phase 6.
+**Implementation record (Phase 5, Commits A–D):**
+- **Commit A `38ed7b4` (fold-ins):** budget-mode Hard Max Size Cap ≤ chosen budget (decimal GB backend+UI); preview path = `app_local_data_dir()` + CSP `media-src` line + purge on movie switch/encode start; quick-jump 16 points / batch 4.
+- **Commit B `b52b3a0` (job layer):** `include_audio`/`include_subs` toggles (stitch maps `-map 1:a?`/`-map 1:s?` only when selected; subs → MKV, off → MP4 `+faststart`), `priority` Eco/Balanced/Full Speed persisted per job; push-only `JobEvent` stream (`progress`/`chunks`/`log`/`finished`) via `-progress pipe:2` + stderr reader thread (zero polling §3.2); `start_job`/`resume_job`/`pause_job`/`cancel_job` (kill current ffmpeg + watcher purge) / `find_interrupted_job` / `reveal_output` / `list_shaders`; shared chain builder with the Preview Studio; `tauri-plugin-dialog`.
+- **Commit C `c675dcf` (frontend):** stage flow Import → Preview → Encode → Done; native drag-drop + file picker + stream inventory + Resume banner; metallic era preset cards + Custom Director sliders; budget chips Auto/3/4/6 GB beside the estimator; Concept C chunk grid `01..36` with live FPS/ETA/temp bar; Pause After Current Chunk, Cancel, collapsible FFmpeg log drawer; Done screen (open folder, verification, next movie); SplitCompare `Space`/`←`/`→`/`F` shortcuts + Concept B floating translucent slider bar in fullscreen.
+- **Commit D:** PLAN status + `GATE-5-REPORT.md`.
+
+**Gate 5:** ⏳ **SUBMITTED** (`GATE-5-REPORT.md`) — user approves the UI → unlocks Phase 6.
 
 ### Phase 6 — Packaging, Multi-GB Stress Testing & Smart TV QA (Gate 6)
 
