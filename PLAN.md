@@ -1,6 +1,6 @@
 # PLAN.md — FilmSutra: Windows 1080p Cinema Restoration & Upscaling App
 
-> **Status:** PLAN approved (PR #1). Gate 1 APPROVED — UI direction locked. Gate 2 APPROVED — core pipeline green on Windows + Linux CI (`GATE-2-REPORT.md`). Phase 3 (chunked resume & auto-cleanup) in progress.
+> **Status:** PLAN approved (PR #1). Gate 1 APPROVED — UI direction locked. Gate 2 APPROVED — core pipeline green (`GATE-2-REPORT.md`). Phase 3 (chunked resume & auto-cleanup) COMPLETE — **Gate 3 submitted for review** (`GATE-3-REPORT.md`); Phase 4 not started.
 > **Product name (locked):** **FilmSutra** — *Threading classics into the future.* Bundle ID: `com.filmsutra.app`.
 > **UI direction (locked at Gate 1):** **Concept A — Projection Booth** (deep charcoal `#1A1512`, amber `#E8A33D`, cream `#F2E8D5`) + hybrid upgrades: compact color-coded numbered chunk grid `01..36` with collapsible FFmpeg log drawer (from Concept C), Fullscreen Preview toggle with floating translucent slider bar and very subtle grain texture (from Concept B), copy accuracy (1080p / native fps / size budget / VBV cap — no 4K placeholder labels). App icon: FilmSutra film-reel "F" mark (user-supplied).
 > **Platform:** Windows 11 desktop, 100% local / offline, zero Python / PyTorch / cloud dependencies.
@@ -754,7 +754,7 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 - [ ] Temp chunks + `concat.txt` purged immediately after verification (`job_state.json` kept, marked complete).
 - [ ] Source file identity (len + mtime) unchanged before/after every job; a source modified after probe is a hard error before any chunk encodes (read-only guarantee proven).
 
-**Gate 3:** User approves resume + cleanup behavior. → Unlocks Phase 4.
+**Gate 3:** ⏳ **SUBMITTED** — all acceptance criteria green on Windows + Linux CI (evidence run `49487197649`, 16/16 chunk-smoke checks + 35/35 unit tests + Phase 2 smoke green; report in `GATE-3-REPORT.md`). Awaiting user approval of resume + cleanup behavior → unlocks Phase 4.
 
 ### Phase 4 — 15s Split-Screen Preview & Size Estimator (Gate 4)
 
