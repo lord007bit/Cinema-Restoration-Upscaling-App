@@ -175,6 +175,10 @@ fn main() {
         fatal = true;
     }
     let ref_pts = frame_pts(&ffprobe, &ref_out);
+    // Master pts is the ground truth the stitched output must reproduce —
+    // the single-pass reference is kept for the ±1 count acceptance (Fix 3)
+    // but its own grid can vary with the FFmpeg build's CFR handling.
+    let master_pts = frame_pts(&ffprobe, &master_a);
     let half_frame = 0.5 * 1001.0 / 24000.0;
 
     // ------------------------------------------------------------
@@ -318,16 +322,27 @@ fn main() {
 
     let a_pts = frame_pts(&ffprobe, &out_a);
     let (a_frames, a_dur) = (a_pts.len(), media_duration(&ffprobe, &out_a));
-    let seam = seam_report(&a_pts, &ref_pts, boundary, half_frame);
+    let diag_a = format!(
+        "master={} ref={} chunk0={} chunk1={}",
+        master_pts.len(),
+        ref_pts.len(),
+        st.chunks.first().map(|c| c.frame_count).unwrap_or(0),
+        st.chunks.get(1).map(|c| c.frame_count).unwrap_or(0),
+    );
+    let seam = seam_report(&a_pts, &master_pts, boundary, half_frame, &diag_a);
     checks.push(Check {
-        name: "job A: zero dup/missing frames at seam (pts vs reference)".into(),
+        name: "job A: zero dup/missing frames at seam (pts vs master)".into(),
         ok: seam.0,
         detail: seam.1,
     });
     checks.push(Check {
-        name: "job A: frames within ±1 of single-pass reference".into(),
-        ok: (a_frames as i64 - ref_frames as i64).abs() <= 1,
-        detail: format!("stitched={a_frames} reference={ref_frames}"),
+        name: "job A: frames within ±1 of single-pass reference AND master".into(),
+        ok: (a_frames as i64 - ref_frames as i64).abs() <= 1
+            && (a_frames as i64 - master_pts.len() as i64).abs() <= 1,
+        detail: format!(
+            "stitched={a_frames} reference={ref_frames} master={}",
+            master_pts.len()
+        ),
     });
     let dur_ok = (a_dur - probe_a.duration_s).abs() <= job::DURATION_TOLERANCE_S;
     checks.push(Check {
@@ -386,16 +401,27 @@ fn main() {
 
     let b_pts = frame_pts(&ffprobe, &out_b);
     let (b_frames, b_dur) = (b_pts.len(), media_duration(&ffprobe, &out_b));
-    let seam_b = seam_report(&b_pts, &ref_pts, boundary, half_frame);
+    let diag_b = format!(
+        "master={} ref={} chunk0={} chunk1={}",
+        master_pts.len(),
+        ref_pts.len(),
+        runner.state.chunks.first().map(|c| c.frame_count).unwrap_or(0),
+        runner.state.chunks.get(1).map(|c| c.frame_count).unwrap_or(0),
+    );
+    let seam_b = seam_report(&b_pts, &master_pts, boundary, half_frame, &diag_b);
     checks.push(Check {
-        name: "job B: zero dup/missing frames at seam (pts vs reference)".into(),
+        name: "job B: zero dup/missing frames at seam (pts vs master)".into(),
         ok: seam_b.0,
         detail: seam_b.1,
     });
     checks.push(Check {
-        name: "job B: frames within ±1 of single-pass reference".into(),
-        ok: (b_frames as i64 - ref_frames as i64).abs() <= 1,
-        detail: format!("stitched={b_frames} reference={ref_frames}"),
+        name: "job B: frames within ±1 of single-pass reference AND master".into(),
+        ok: (b_frames as i64 - ref_frames as i64).abs() <= 1
+            && (b_frames as i64 - master_pts.len() as i64).abs() <= 1,
+        detail: format!(
+            "stitched={b_frames} reference={ref_frames} master={}",
+            master_pts.len()
+        ),
     });
     let dur_ok_b = (b_dur - probe_a.duration_s).abs() <= job::DURATION_TOLERANCE_S;
     checks.push(Check {
@@ -578,52 +604,119 @@ fn media_duration(ffprobe: &Path, file: &Path) -> f64 {
     }
 }
 
-/// Compare stitched PTS grid against the single-pass reference: counts within
-/// ±1 and every overlapping timestamp within half a frame — a duplicated or
-/// missing frame at the seam shifts everything after it by a full frame
-/// interval and fails this check. Also verifies the boundary keyframe itself
-/// is present at its exact master timestamp (no backward snap).
-fn seam_report(stitched: &[f64], reference: &[f64], boundary: f64, half_frame: f64) -> (bool, String) {
-    if stitched.is_empty() || reference.is_empty() {
-        return (false, "empty pts list".into());
+/// Seam + grid verification against the MASTER pts (ground truth of what the
+/// chunked encode must reproduce):
+///  1. **Seam strictness (Fix 3):** the boundary keyframe and its immediate
+///     neighbours must each appear in the stitched output **exactly once** —
+///     zero duplicate, zero missing frames at the seam.
+///  2. **Global grid:** a two-pointer walk against master allowing at most
+///     one missing/extra frame overall (matches the ±1 count tolerance); a
+///     duplicated or dropped frame anywhere shifts the rest of the grid and
+///     is reported with a diagnostic window.
+/// `diag` carries counts (master/ref/chunks) for the failure message.
+fn seam_report(
+    stitched: &[f64],
+    master: &[f64],
+    boundary: f64,
+    half_frame: f64,
+    diag: &str,
+) -> (bool, String) {
+    if stitched.is_empty() || master.is_empty() {
+        return (false, format!("empty pts list ({diag})"));
     }
-    if (stitched.len() as i64 - reference.len() as i64).abs() > 1 {
-        return (
-            false,
-            format!("counts differ: {} vs {}", stitched.len(), reference.len()),
-        );
+
+    // --- 1. Seam triplet: master[k-1], master[k]=boundary, master[k+1].
+    let Some(k) = master.iter().position(|p| (p - boundary).abs() <= half_frame)
+    else {
+        return (false, format!("boundary {boundary:.3}s missing from master pts ({diag})"));
+    };
+    if k == 0 || k + 1 >= master.len() {
+        return (false, format!("boundary at edge of master grid ({diag})"));
     }
-    let n = stitched.len().min(reference.len());
-    for i in 0..n {
-        let d = (stitched[i] - reference[i]).abs();
-        if d > half_frame {
+    for idx in [k - 1, k, k + 1] {
+        let want = master[idx];
+        let hits = stitched
+            .iter()
+            .filter(|s| (**s - want).abs() <= half_frame)
+            .count();
+        if hits != 1 {
             return (
                 false,
                 format!(
-                    "grid diverges at frame {i}: stitched={:.6} ref={:.6} (Δ{d:.4}s > half-frame {half_frame:.4})",
-                    stitched[i], reference[i]
+                    "seam frame master[{idx}] pts={want:.6}s appears {hits}× in stitched (need exactly 1) ({diag})"
                 ),
             );
         }
     }
-    // Boundary keyframe must exist in the stitched output at ~boundary.
-    let near = stitched
-        .iter()
-        .map(|p| (p - boundary).abs())
-        .fold(f64::MAX, f64::min);
-    if near > half_frame {
+
+    // --- 2. Global two-pointer walk vs master (±1 tolerance).
+    let (mut i, mut j) = (0usize, 0usize);
+    let (mut skip_s, mut skip_m) = (0usize, 0usize);
+    let mut first_div: Option<(usize, usize)> = None;
+    while i < stitched.len() && j < master.len() {
+        let d = stitched[i] - master[j];
+        if d.abs() <= half_frame {
+            i += 1;
+            j += 1;
+        } else if d < 0 {
+            if first_div.is_none() {
+                first_div = Some((i, j));
+            }
+            skip_s += 1; // extra frame in stitched
+            i += 1;
+        } else {
+            if first_div.is_none() {
+                first_div = Some((i, j));
+            }
+            skip_m += 1; // master frame missing from stitched
+            j += 1;
+        }
+    }
+    skip_s += stitched.len() - i;
+    skip_m += master.len() - j;
+    if skip_m > 1 || skip_s > 1 {
+        let mut window = String::new();
+        if let Some((fi, fj)) = first_div {
+            let sw = window_of(stitched, fi, 2);
+            let mw = window_of(master, fj, 2);
+            window = format!(" | first divergence: stitched[{fi}..]={sw} master[{fj}..]={mw}");
+        }
         return (
             false,
-            format!("no frame within half a frame of boundary {boundary:.3}s (nearest Δ{near:.4}s)"),
+            format!(
+                "grid vs master: {skip_m} missing / {skip_s} extra frames (stitched={} master={}){window} ({diag})",
+                stitched.len(),
+                master.len()
+            ),
+        );
+    }
+    if (stitched.len() as i64 - master.len() as i64).abs() > 1 {
+        return (
+            false,
+            format!(
+                "counts: stitched={} master={} (Δ>1) ({diag})",
+                stitched.len(),
+                master.len()
+            ),
         );
     }
     (
         true,
         format!(
-            "{} frames aligned, boundary Δ{:.4}s ≤ half-frame {half_frame:.4}",
-            n, near
+            "seam triplet exact-once; {} frames aligned to master (skips missing={skip_m} extra={skip_s}) ({diag})",
+            stitched.len()
         ),
     )
+}
+
+fn window_of(v: &[f64], center: usize, radius: usize) -> String {
+    let lo = center.saturating_sub(radius);
+    let hi = (center + radius + 1).min(v.len());
+    v[lo..hi]
+        .iter()
+        .map(|x| format!("{x:.6}"))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn single_pass_encode(
