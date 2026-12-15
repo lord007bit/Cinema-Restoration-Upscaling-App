@@ -55,6 +55,10 @@ try {
             throw "No SHA-256 pin in scripts/fetch-ffmpeg.ps1 - run fetch-ffmpeg.ps1 -PrintHash and paste the value first (release builds must be pinned)."
         }
         Write-Host "Sidecar SHA-256 pin present." -ForegroundColor Green
+        # Identity instrumentation: which binary is actually being tested.
+        $exeSha = (Get-FileHash -Algorithm SHA256 $Sidecar).Hash.ToLower()
+        $exeVer = (& $Sidecar -hide_banner -version 2>&1 | Select-Object -First 1)
+        Notice "sidecar=$Sidecar exe_sha=$exeSha ver=$exeVer"
         # Strict feature check (Fix 2): libplacebo must exist in the sidecar.
         # Mirrors src-tauri/build.rs: exact token match on the -filters list.
         $filters = & $Sidecar -hide_banner -filters 2>&1 | Out-String

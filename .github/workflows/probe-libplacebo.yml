@@ -73,6 +73,9 @@ jobs:
               Expand-Archive -Path $zip -DestinationPath $dest -Force
               $ff = Get-ChildItem -Recurse -Filter 'ffmpeg.exe' $dest | Select-Object -First 1
               if (-not $ff) { throw 'ffmpeg.exe not found in archive' }
+              $exeSha = (Get-FileHash -Algorithm SHA256 $ff.FullName).Hash.ToLower()
+              $exeVer = (& $ff.FullName -hide_banner -version 2>&1 | Select-Object -First 1)
+              Write-Output "::notice title=probe::$tag :: exe_sha=$exeSha ver=$exeVer"
 
               $filters = (& $ff.FullName -hide_banner -filters 2>&1 | Out-String) -split '\s+' | Where-Object { $_ -ne '' }
               $enc = (& $ff.FullName -hide_banner -encoders 2>&1 | Out-String) -split '\s+' | Where-Object { $_ -ne '' }

@@ -62,6 +62,9 @@ if ((Test-Path $FfmpegOut) -and (Test-Path $FfprobeOut) -and -not $Force) {
     Write-Host "  $FfmpegOut"
     Write-Host "  $FfprobeOut"
     Write-Host "Use -Force to re-fetch."
+    $earlySha = (Get-FileHash -Algorithm SHA256 $FfmpegOut).Hash.ToLower()
+    $earlyVer = (& $FfmpegOut -hide_banner -version 2>&1 | Select-Object -First 1)
+    Write-Output "::notice title=fetch::early-exit exe_sha=$earlySha ver=$earlyVer"
     exit 0
 }
 
@@ -114,6 +117,10 @@ if (-not $FfmpegSrc -or -not $FfprobeSrc) {
 
 Copy-Item $FfmpegSrc.FullName  $FfmpegOut  -Force
 Copy-Item $FfprobeSrc.FullName $FfprobeOut -Force
+
+$stagedSha = (Get-FileHash -Algorithm SHA256 $FfmpegOut).Hash.ToLower()
+$stagedVer = (& $FfmpegOut -hide_banner -version 2>&1 | Select-Object -First 1)
+Write-Output "::notice title=fetch::staged $AssetName zip_sha=$($ActualSha256.ToLower()) exe_sha=$stagedSha src=$($FfmpegSrc.FullName) ver=$stagedVer"
 
 Write-Host ""
 Write-Host "Staged sidecars (Tauri externalBin):" -ForegroundColor Green
