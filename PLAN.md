@@ -769,13 +769,13 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 - `SplitCompare.tsx`: two `<video>` single-clock sync (hard resync > ½ frame), draggable amber divider, ±1-frame step (Shift = 1 s), 100/200% zoom anchored at the split, fullscreen toggle, `?v={render_id}` + element `key` cache busting.
 - `estimator.rs`: `estimate_size` (typical + **Hard Max Size Cap** via VBV ceiling math, 2% container allowance) + `check_disk_space` (nearest-existing-ancestor volume, `free ≥ 2.2 × cap`, `fs2`).
 - `Timeline.tsx`: film-strip scrubber (perforations, amber playhead), timestamp picker for the next cut, quick-jump chips with landmark ticks (red) + honest luma note.
-- Commands: `render_preview`, `quick_jump_scan`, `estimate_size`, `check_disk_space`; `tauri.conf.json` `assetProtocol` scope `$APPLOCALDATA/preview/**/*`; `preview_smoke` CI bin (both platforms) + unit tests (args contract, estimator math, 2.2× factor).
+- Commands: `render_preview`, `quick_jump_scan`, `estimate_size`, `check_disk_space`; `tauri.conf.json` `assetProtocol` scope `$APPLOCALDATA/preview/**/*` (+ `protocol-asset` cargo feature); **job-start enforcement** of the 2.2× pre-flight inside `JobRunner::create` (fold-in 5 — the job refuses to start without headroom); `preview_smoke` CI bin (both platforms) + unit tests (args contract, estimator math, 2.2× factor).
 
 **Acceptance criteria:**
 - [x] 15 s preview uses the exact preset filtergraph (era + Custom Director chains both smoke-tested); iGPU render-time bound validated on hardware at review.
 - [x] Split-screen sync is frame-identical — both sides are rendered from byte-identical seeks and `render_pair` hard-errors if frame grids ever differ (preview_smoke re-verifies with independent ffprobe counts).
 - [x] Estimator is honest by construction (capped VBR: typical = nominal VBV rate, hard cap = `maxrate×duration+bufsize` + audio + 2% container) — ±5% vs real encodes validated at review on real media.
-- [x] Disk pre-flight reports `OK` / `INSUFFICIENT` with required vs free bytes (`preview_smoke` + unit tests); job-start enforcement wired into the Phase 5 job command.
+- [x] Disk pre-flight reports `OK` / `INSUFFICIENT` with required vs free bytes (`preview_smoke` + unit tests) and **hard-enforces** `free ≥ 2.2 × cap` inside `JobRunner::create` — a job cannot start without headroom.
 
 **Gate 4:** ⏳ **SUBMITTED** — awaiting user approval of preview fidelity + estimator accuracy → unlocks Phase 5. Evidence in `GATE-4-REPORT.md`.
 

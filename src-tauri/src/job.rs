@@ -299,6 +299,28 @@ impl JobRunner {
             .collect();
 
         let output = output_path_for(&source, !probe.subtitles.is_empty());
+
+        // Gate 4 fold-in 5: hard pre-flight — the job may not start unless
+        // the work/output volume holds `2.2 ×` the Hard Max Size Cap (chunk
+        // staging peaks at ~2× the final size). Checked on the actual
+        // directories the job writes to, resolved to their existing
+        // ancestor (⇒ correct volume even before dirs are created).
+        let est = crate::estimator::estimate_size(&vbv, probe.duration_s, probe.total_audio_bps);
+        let mut volume_checks: Vec<PathBuf> = vec![cfg.work_dir.clone()];
+        if let Some(parent) = output.parent() {
+            volume_checks.push(parent.to_path_buf());
+        }
+        for dir in &volume_checks {
+            let disk = crate::estimator::check_disk_space(dir, est.max_cap_bytes)
+                .map_err(|e| format!("disk pre-flight: {e}"))?;
+            if !disk.ok {
+                return Err(format!(
+                    "insufficient disk space: {} bytes free on {}, need {} bytes (2.2 × {} byte hard cap) — free space before starting the job",
+                    disk.free_bytes, disk.path, disk.required_bytes, disk.max_cap_bytes
+                ));
+            }
+        }
+
         let job_id = format!(
             "job_{}",
             now_unix()
