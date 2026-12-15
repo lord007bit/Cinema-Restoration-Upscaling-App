@@ -557,6 +557,7 @@ impl JobRunner {
                 .rev()
                 .take(6)
                 .collect::<Vec<_>>()
+                .into_iter()
                 .rev()
                 .collect::<Vec<_>>()
                 .join(" | ");
@@ -706,6 +707,7 @@ impl JobRunner {
                 .rev()
                 .take(6)
                 .collect::<Vec<_>>()
+                .into_iter()
                 .rev()
                 .collect::<Vec<_>>()
                 .join(" | ");
