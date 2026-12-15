@@ -173,3 +173,6 @@ export const estimateSize = (
 
 export const checkDiskSpace = (path: string, max_cap_bytes: number) =>
   invoke<DiskCheck>("check_disk_space", { path, maxCapBytes: max_cap_bytes });
+
+/** Purge stale preview renders (called on movie switch / before encode). */
+export const clearPreview = () => invoke<number>("clear_preview");

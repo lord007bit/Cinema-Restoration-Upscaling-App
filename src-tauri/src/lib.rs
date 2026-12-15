@@ -36,6 +36,7 @@ pub fn run() {
             commands::quick_jump_scan,
             commands::estimate_size,
             commands::check_disk_space,
+            commands::clear_preview,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FilmSutra");

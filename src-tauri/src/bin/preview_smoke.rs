@@ -284,8 +284,10 @@ fn main() {
     let budget_est = estimator::estimate_size(&budget_vbv, p.duration_s, p.total_audio_bps);
     push(
         &mut checks,
-        "estimate: budget mode marks from_budget + cap ≥ budget",
-        budget_est.from_budget && budget_est.max_cap_bytes >= 8_000_000_000,
+        "estimate: budget mode from_budget + cap ≤ budget",
+        budget_est.from_budget
+            && budget_est.max_cap_bytes <= 8_000_000_000
+            && budget_est.max_cap_bytes >= 6_000_000_000,
         format!("cap {} GB", budget_est.max_cap_bytes as f64 / 1e9),
     );
     let disk = estimator::check_disk_space(&work_root, est.max_cap_bytes);

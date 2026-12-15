@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   checkDiskSpace,
+  clearPreview,
   detectEncoders,
   estimateSize,
   listPresets,
@@ -113,6 +114,8 @@ export default function App() {
       setPair(null);
       setQj(null);
       setDisk(null);
+      // Fold-in 2: switching movies purges stale preview renders.
+      void clearPreview().catch(() => undefined);
       setPreviewTs(p.duration_s / 2);
       // Honest capped-VBR estimate from the moment a source is known.
       const e = await estimateSize(p.duration_s, p.total_audio_bps, null, "balanced");

@@ -130,6 +130,10 @@ pub fn render_preview(
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("preview");
+    // Same Tauri resolver as the `assetProtocol.scope` entry
+    // `$APPLOCALDATA/preview/**/*` — on Windows both yield
+    // `%LOCALAPPDATA%\com.filmsutra.app\preview`, so the served path can
+    // never drift from the rendered path (Gate 5 fold-in 2).
     // Bundled shaders (production resource dir) with the repo-relative
     // path as the dev/CI fallback — same rule as the smoke binaries.
     let shaders_dir = app
@@ -158,8 +162,8 @@ pub fn render_preview(
     })
 }
 
-/// Quick-jump scan (Gate 4 fold-in 4): 24 one-second probes across the
-/// middle 60% → mid / dark / close-up landmarks for the timeline.
+/// Quick-jump scan (Gate 4 fold-in 4, Gate 5 fold-in 3: 16 points,
+/// batches of 4 — HDD-safe): middle 60% → mid / dark / close-up landmarks.
 #[tauri::command]
 pub fn quick_jump_scan(source: String) -> Result<QuickJump, String> {
     let probe = probe::probe_file(&source)?;
@@ -193,4 +197,17 @@ pub fn estimate_size(
 #[tauri::command]
 pub fn check_disk_space(path: String, max_cap_bytes: u64) -> Result<DiskCheck, String> {
     estimator::check_disk_space(Path::new(&path), max_cap_bytes)
+}
+
+/// Drop stale preview renders (Gate 5 fold-in 2): called when the source
+/// movie changes and before an encode starts, so the WebView2 media cache
+/// can never resurrect frames from another movie.
+#[tauri::command]
+pub fn clear_preview(app: AppHandle) -> Result<u64, String> {
+    let out_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("preview");
+    Ok(preview::purge(&out_dir)? as u64)
 }
