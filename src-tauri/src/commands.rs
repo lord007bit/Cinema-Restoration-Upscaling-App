@@ -309,7 +309,7 @@ fn build_chain(
     }
     let preset = presets
         .iter()
-        .find(|p| Some(&p.id) == preset_id)
+        .find(|p| preset_id == Some(p.id.as_str()))
         .or_else(|| presets.iter().find(|p| !p.custom))
         .ok_or_else(|| "no presets loaded".to_string())?;
     let shader = shader_override.unwrap_or(&preset.default_shader).to_string();
