@@ -513,7 +513,17 @@ impl JobRunner {
             args.push(chunker::ss_arg(start));
         }
         args.push("-t".into());
-        args.push(chunker::dur_arg(end - start));
+        // Non-final chunks read strictly BEFORE the next chunk's boundary
+        // frame: `-t <exact boundary>` inclusion of the equality edge is
+        // build-dependent (observed: one FFmpeg build includes the boundary
+        // keyframe → duplicated seam frame). A 1 ms guard can never drop a
+        // real frame (native fps ≥ 10 → frame spacing ≥ 100 ms) while making
+        // the boundary frame belong to exactly one chunk.
+        let mut read_dur = end - start;
+        if idx + 1 < self.state.chunks.len() {
+            read_dur -= 0.001;
+        }
+        args.push(chunker::dur_arg(read_dur));
         args.push("-i".into());
         args.push(self.state.source.path.clone());
         args.push("-map".into());
