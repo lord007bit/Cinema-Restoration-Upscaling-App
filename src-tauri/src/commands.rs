@@ -802,7 +802,7 @@ pub struct SystemInfo {
 #[tauri::command]
 pub fn system_info() -> Result<SystemInfo, String> {
     let ffmpeg = crate::tools::resolve_tool("ffmpeg")?;
-    let (out, _, ok) = tools::capture(&ffmpeg, &["-hide_banner", "-version"])?;
+    let (out, _, ok) = crate::tools::capture(&ffmpeg, &["-hide_banner", "-version"])?;
     let mut version_line = "unavailable".to_string();
     let mut buildconf = "unavailable".to_string();
     if ok {
