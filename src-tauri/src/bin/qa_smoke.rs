@@ -7,8 +7,8 @@
 //!
 //! | case | source                       | streams        | job toggles      | output   |
 //! |------|------------------------------|----------------|------------------|----------|
-//! | 1    | 4:3 640×480 @ 23.976         | audio          | audio on, subs off | MP4 +faststart |
-//! | 2    | 2.39:1 1440×600 @ 24         | audio          | audio on, subs off | MP4 +faststart |
+//! | 1    | 4:3 640×480 @ 23.976 (`4x3_SD_23976`) | audio          | audio on, subs off | MP4 +faststart |
+//! | 2    | 2.39:1 1440×600 @ 24 (`cinema239_24fps`) | audio          | audio on, subs off | MP4 +faststart |
 //! | 3    | PAL 720×576 SAR 16:15 @ 25    | dual audio + SRT | all on          | MKV with subs  |
 //! | 4    | 1080p 1920×1080 @ 23.976     | no audio       | audio off        | MP4 +faststart |
 //!
@@ -54,7 +54,7 @@ struct Case {
 
 const CASES: &[Case] = &[
     Case {
-        name: "4:3_SD_23.976",
+        name: "4x3_SD_23976",
         size: "640x480",
         rate: "24000/1001",
         sar: None,
@@ -65,7 +65,7 @@ const CASES: &[Case] = &[
         ext: "mp4",
     },
     Case {
-        name: "2.39:1_24fps",
+        name: "cinema239_24fps",
         size: "1440x600",
         rate: "24",
         sar: None,

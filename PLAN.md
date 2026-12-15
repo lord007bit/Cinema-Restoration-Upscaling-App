@@ -1,6 +1,6 @@
 # PLAN.md — FilmSutra: Windows 1080p Cinema Restoration & Upscaling App
 
-> **Status:** PLAN approved (PR #1). Gate 1 APPROVED — UI direction locked. Gate 2 APPROVED (`GATE-2-REPORT.md`). Gate 3 APPROVED (`GATE-3-REPORT.md`). **Gate 4 APPROVED** (`GATE-4-REPORT.md`) — Phase 5 authorized with 3 fold-in fixes (budget cap ≤ budget, WebView2 preview/CSP hygiene, HDD-safe quick-jump 16/batch-4); **Default Size Policy locked: Quality Balanced + 1-click budget chips (Auto/3/4/6 GB/Custom)**. **Phase 5 COMPLETE (Commits A–D)** — `GATE-5-REPORT.md` **SUBMITTED — stop at Gate 5** (Phase 6 locked until approval).
+> **Status:** PLAN approved (PR #1). Gates 1–4 APPROVED. **Gate 5 APPROVED** (`GATE-5-REPORT.md`) — Phase 5 delivered with 3 fold-ins (budget cap ≤ budget, WebView2 preview/CSP hygiene, HDD-safe quick-jump 16/4); **Size Policy locked: Quality Balanced + budget chips Auto/3/4/6 GB/Custom**. **Phase 6 COMPLETE (production hardening + packaging + QA harness)** — `GATE-6-REPORT.md` **SUBMITTED — stop at Gate 6** (final Windows 11 + Smart TV release sign-off pending).
 > **Product name (locked):** **FilmSutra** — *Threading classics into the future.* Bundle ID: `com.filmsutra.app`.
 > **UI direction (locked at Gate 1):** **Concept A — Projection Booth** (deep charcoal `#1A1512`, amber `#E8A33D`, cream `#F2E8D5`) + hybrid upgrades: compact color-coded numbered chunk grid `01..36` with collapsible FFmpeg log drawer (from Concept C), Fullscreen Preview toggle with floating translucent slider bar and very subtle grain texture (from Concept B), copy accuracy (1080p / native fps / size budget / VBV cap — no 4K placeholder labels). App icon: FilmSutra film-reel "F" mark (user-supplied).
 > **Platform:** Windows 11 desktop, 100% local / offline, zero Python / PyTorch / cloud dependencies.
@@ -828,7 +828,14 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 - [ ] Installer installs cleanly on Win11 (no admin, no PATH pollution); portable runs from USB.
 - [ ] App runs fully offline (airplane-mode test: install → encode → play).
 
-**Gate 6:** User approves release candidate. → Ship.
+**Implementation record (Phase 6):**
+- **Fold-in 1:** CI confirmed green on `a55f6d5` (run `49535849962`); serde contract test `job_event_json_contract_is_flat` locks the flat `{kind, …fields}` payload (keys incl. `ChunkState` rows) so the React listener can never desync.
+- **Fold-in 2:** `power.rs` `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` brackets `run()` on the runner thread (display may sleep; reset on pause/complete/cancel/fail); `CloseRequested` hook → `ClosePrompt` (Pause after chunk & exit / Cancel & exit / Keep running); `exit_app` kills any live ffmpeg child tree before leaving — no orphans.
+- **Fold-in 3:** `tauri icon` regenerated from the user logo (multi-size `icon.ico`, RGBA PNGs, Windows tiles — NSIS/taskbar/window); About modal (version, GPU/Vulkan, pinned FFmpeg version + buildconf, LICENSE + SHADER-LICENSES); `LICENSE` (GPLv3) + rewritten `SHADER-LICENSES.txt` for the five shipped shaders; `scripts/fetch-ffmpeg.ps1` pin flow unchanged and required by the installer script.
+- **Fold-in 4:** `scripts/build-installer.ps1` → per-user NSIS + portable ZIP (pin + libplacebo hard-fail guards); `qa_smoke` CI matrix (4:3, 2.39:1, 23.976, 25 fps PAL dual-audio+subs→MKV, 1080p no-audio→MP4 faststart); `tests/qa/make-fixtures.ps1` + `tests/qa/SMART-TV-QA.md`; concise `README.md`.
+- **Packaging correctness:** `resolve_shaders_dir()` finds shaders in every shipped layout (portable `<exe>/shaders`, NSIS `<install>/resources/shaders`, dev paths).
+
+**Gate 6:** ⏳ **SUBMITTED** (`GATE-6-REPORT.md`) — user runs the real-movie + Smart TV matrix → final release sign-off. → Ship.
 
 ---
 

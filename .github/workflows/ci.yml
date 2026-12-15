@@ -156,6 +156,7 @@ jobs:
           exit $STATUS
 
       - name: "cargo run --bin qa_smoke (Phase 6: multi-aspect/fps QA matrix)"
+        shell: bash
         run: |
           set +e
           set -o pipefail
@@ -316,6 +317,7 @@ jobs:
           echo "::notice title=preview-smoke output tail::$NOTICE"
           exit $STATUS
       - name: "cargo run --bin qa_smoke (Phase 6: multi-aspect/fps QA matrix)"
+        shell: bash
         run: |
           set +e
           set -o pipefail
