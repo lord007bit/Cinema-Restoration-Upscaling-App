@@ -13,7 +13,8 @@
 | `38ed7b4` — Commit A | Gate-4 fold-ins: budget cap ≤ budget (decimal GB, backend+UI), preview path = `app_local_data_dir()` + CSP `media-src` + purge on switch/encode, quick-jump **16 points / batch 4** |
 | `b52b3a0` — Commit B | Job layer: track toggles, priority mode, push-only job events, resume/pause/cancel, dialog plugin *(initial push failed CI on one `E0308` — fixed in `c675dcf`)* |
 | `c675dcf` — Commit C | Full React stage flow + Concept C telemetry UI + metallic preset cards + shortcuts/fullscreen |
-| *(this)* — Commit D | PLAN status + this report |
+| `b950712` — Commit D | PLAN status + this report |
+| `a55f6d5` — fixup | Flat serde `JobEvent` shape in TS listener; cancelled jobs excluded from the Resume scan |
 
 ---
 
