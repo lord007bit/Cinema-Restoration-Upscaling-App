@@ -668,6 +668,10 @@ pub fn find_interrupted_job(app: AppHandle) -> Result<Option<JobSummary>, String
         if !Path::new(&state.source.path).is_file() {
             continue;
         }
+        // Cancelled jobs are terminal by design — never offer them again.
+        if state.last_error.as_deref() == Some("cancelled by user") {
+            continue;
+        }
         if state.chunks.iter().all(|c| c.status == job::ChunkStatus::Done) {
             continue; // nothing left to do — not an interruption
         }

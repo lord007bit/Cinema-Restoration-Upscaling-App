@@ -158,7 +158,7 @@ export default function App() {
       if (!alive) return;
       const ev = e.payload;
       if (ev.kind === "chunks") {
-        const { phase: ph, chunks: cs, output_path, last_error } = ev.event;
+        const { phase: ph, chunks: cs, output_path, last_error } = ev;
         setPhase(ph);
         setChunks(cs);
         setJob((j) =>
@@ -176,11 +176,11 @@ export default function App() {
         if (ph === "failed" && last_error) setJobError(last_error);
         if (ph === "complete" && last_error) setDoneVerify(last_error);
       } else if (ev.kind === "progress") {
-        setProgress(ev.event);
+        setProgress(ev);
       } else if (ev.kind === "log") {
-        setLogs((L) => (L.length > 900 ? [...L.slice(-800), ev.event.line] : [...L, ev.event.line]));
+        setLogs((L) => (L.length > 900 ? [...L.slice(-800), ev.line] : [...L, ev.line]));
       } else if (ev.kind === "finished") {
-        const { outcome, output_path, error: err } = ev.event;
+        const { outcome, output_path, error: err } = ev;
         if (outcome === "complete") {
           setFinishedOutput(output_path);
           setStage("done");

@@ -205,41 +205,38 @@ export interface JobSummary {
   created_at: number;
 }
 
-/** Push-only job events (§3.2) — never polled. */
+/**
+ * Push-only job events (§3.2) — never polled. serde `tag = "kind"` with
+ * struct variants serializes FLAT: `{ kind: "progress", frame, fps, … }`.
+ */
 export type JobEvent =
   | {
       kind: "progress";
-      event: {
-        job_id: string;
-        chunk_index: number;
-        chunk_total: number;
-        frame: number;
-        fps: number;
-        out_time_s: number;
-        chunk_duration_s: number;
-        temp_bytes: number;
-        free_bytes: number;
-      };
+      job_id: string;
+      chunk_index: number;
+      chunk_total: number;
+      frame: number;
+      fps: number;
+      out_time_s: number;
+      chunk_duration_s: number;
+      temp_bytes: number;
+      free_bytes: number;
     }
   | {
       kind: "chunks";
-      event: {
-        job_id: string;
-        phase: string;
-        chunks: ChunkInfo[];
-        output_path: string;
-        last_error?: string | null;
-      };
+      job_id: string;
+      phase: string;
+      chunks: ChunkInfo[];
+      output_path: string;
+      last_error?: string | null;
     }
-  | { kind: "log"; event: { job_id: string; line: string } }
+  | { kind: "log"; job_id: string; line: string }
   | {
       kind: "finished";
-      event: {
-        job_id: string;
-        outcome: "complete" | "paused" | "failed";
-        output_path: string;
-        error?: string | null;
-      };
+      job_id: string;
+      outcome: "complete" | "paused" | "failed";
+      output_path: string;
+      error?: string | null;
     };
 
 export type PriorityMode = "eco" | "balanced" | "full_speed";
