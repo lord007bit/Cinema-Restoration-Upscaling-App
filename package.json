@@ -1,7 +1,7 @@
 {
   "name": "filmsutra",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "FilmSutra — classic film restoration & 1080p upscaling for Smart TVs",
   "scripts": {
