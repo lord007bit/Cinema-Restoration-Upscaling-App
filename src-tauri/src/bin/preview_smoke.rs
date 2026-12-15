@@ -100,7 +100,7 @@ fn main() {
     push(
         &mut checks,
         "quick_jump landmarks inside middle 60%",
-        (qj.mid_s - 15.0).abs() < 0.01
+        (qj.mid_s - p.duration_s / 2.0).abs() < 0.01
             && (lo..hi).contains(&qj.dark_s)
             && (lo..hi).contains(&qj.closeup_s),
         format!(
