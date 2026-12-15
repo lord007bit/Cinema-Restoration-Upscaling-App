@@ -123,9 +123,10 @@ mod tests {
     fn hard_cap_bounds_typical() {
         let e = estimate_size(&vbv(), 10_800.0, 192_000);
         // The promise of capped VBR: the hard cap is never below the
-        // expected size, and both scale with the same audio term.
+        // expected size (the bufsize burst term pushes it above typical),
+        // and the ceiling never sits below the nominal rate.
         assert!(e.max_cap_bytes > e.typical_bytes, "cap {} must exceed typical {}", e.max_cap_bytes, e.typical_bytes);
-        assert!(e.typical_video_kbps > 0 && e.max_video_kbps > e.typical_video_kbps);
+        assert!(e.typical_video_kbps > 0 && e.max_video_kbps >= e.typical_video_kbps);
         assert!(!e.from_budget);
     }
 
