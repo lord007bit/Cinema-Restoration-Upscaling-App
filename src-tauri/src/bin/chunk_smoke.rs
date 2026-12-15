@@ -658,7 +658,7 @@ fn seam_report(
         if d.abs() <= half_frame {
             i += 1;
             j += 1;
-        } else if d < 0 {
+        } else if d < 0.0 {
             if first_div.is_none() {
                 first_div = Some((i, j));
             }
