@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! `job.rs` — chunked job engine (PLAN §4.6): atomic `job_state.json`,
 //! pause-after-current-chunk, crash/power-cut resume, per-chunk verify,
 //! single-command final stitch + verification, immediate temp cleanup, and

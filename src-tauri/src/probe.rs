@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! `ffprobe` wrapper (PLAN §4.1) — read-only, never writes to the source.
 //!
 //! Produces everything the pipeline needs: stream inventory, duration,

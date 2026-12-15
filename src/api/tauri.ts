@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /* Typed Tauri invoke wrappers (PLAN §3.3) — the frontend's only backend API. */
 import { invoke } from "@tauri-apps/api/core";
 

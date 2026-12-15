@@ -61,6 +61,12 @@ LGPL-3.0+ — attributions in
 (also shown in the app's **About** dialog, together with the FFmpeg
 version and build configuration).
 
+**GPLv3 Section 7(b) UI attribution:** every redistribution or derivative
+that includes the FilmSutra User Interface must preserve the author
+attribution *Created by lord007bit — Copyright © 2026 lord007bit* and the
+repository link in its About dialog or equivalent legal-notices screen —
+see *Additional Attribution Terms* at the bottom of [`LICENSE`](LICENSE).
+
 ---
 
 Plan & architecture: [`PLAN.md`](PLAN.md). Gate reports: `GATE-*-REPORT.md`.

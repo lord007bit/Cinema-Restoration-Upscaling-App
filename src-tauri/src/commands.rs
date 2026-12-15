@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Tauri commands (PLAN §3.2) — the only surface the frontend can invoke.
 //! The frontend never spawns processes; every FFmpeg interaction goes here.
 

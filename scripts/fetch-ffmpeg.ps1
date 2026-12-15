@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 lord007bit
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # FilmSutra — pinned BtbN FFmpeg sidecar fetcher (PLAN §3.4).
 #
 # Downloads an EXACT BtbN win64-gpl build, verifies SHA-256 when a pin
@@ -36,8 +39,9 @@ $ReleaseTag  = "autobuild-2026-11-30-12-45"   # monthly tag — kept 2 years (Bt
 $AssetName   = "ffmpeg-n9.1-7-gb19b76de55-win64-gpl-9.1.zip"
 $BaseUrl     = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$ReleaseTag/$AssetName"
 
-# TODO(pin): paste the SHA-256 of $AssetName here (see -PrintHash).
-$PinnedSha256 = ""
+# SHA-256 of $AssetName (GitHub release-asset digest, sha256:9eed0a1d…04a14;
+# equals -PrintHash output — set for the v1.0.0 release build).
+$PinnedSha256 = "9eed0a1d7afe36f2ecb44c03104a545c62ef87cc017f7d862ea18bffe0204a14"
 
 $RepoRoot    = Split-Path -Parent $PSScriptRoot
 $BinDir      = Join-Path $RepoRoot "src-tauri\binaries"

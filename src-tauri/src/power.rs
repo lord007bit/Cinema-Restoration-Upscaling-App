@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! System standby control while an encode runs (Phase 6 fold-in 2).
 //!
 //! `SetThreadExecutionState` is per-CALLING-thread: both `keep_awake(true)`

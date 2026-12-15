@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 lord007bit
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # FilmSutra synthetic QA fixtures (Phase 6) — generates small sources in
 # every shape the Smart-TV matrix needs, using the bundled/system FFmpeg.
 # These are for pipeline/TV smoke runs; the REAL acceptance runs use your

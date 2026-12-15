@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /* Custom Director Mode sliders (PLAN §1.4) — Phase 5.
  *
  * Six range inputs feed the backend's DirectorSliders struct; the Preview

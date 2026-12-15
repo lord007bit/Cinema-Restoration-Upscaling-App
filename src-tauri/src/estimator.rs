@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Capped-VBR size estimator + pre-flight disk guard (PLAN §4.5, §4.6).
 //!
 //! Gate 4 fold-in 5: the UI must show the **Hard Max Size Cap** beside the

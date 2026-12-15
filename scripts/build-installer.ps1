@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 lord007bit
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # FilmSutra release packaging (Phase 6) — produces BOTH:
 #   1. per-user NSIS installer (no admin, no PATH pollution)
 #   2. self-contained portable ZIP (exe + pinned sidecar + shaders + licenses)
@@ -61,20 +64,20 @@ finally {
     Pop-Location
 }
 
-$nsisDir = Join-Path $RepoRoot "target\release\bundle\nsis"
+$nsisDir = Join-Path $RepoRoot "src-tauri\target\release\bundle\nsis"
 $installer = Get-ChildItem -Path $nsisDir -Filter "*.exe" -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $installer) { throw "NSIS installer not found in $nsisDir" }
 Write-Host "NSIS installer: $($installer.FullName)" -ForegroundColor Green
 
 # ---------------------------------------------------------- portable ----
-$portableRoot = Join-Path $RepoRoot "target\release\bundle\portable"
+$portableRoot = Join-Path $RepoRoot "src-tauri\target\release\bundle\portable"
 $portableDir  = Join-Path $portableRoot "FilmSutra"
 if (Test-Path $portableDir) { Remove-Item -Recurse -Force $portableDir }
 New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
 
 # App exe + Tauri sidecars (resolve_tool looks next to current_exe first).
-Copy-Item (Join-Path $RepoRoot "target\release\filmsutra.exe") $portableDir
+Copy-Item (Join-Path $RepoRoot "src-tauri\target\release\filmsutra.exe") $portableDir
 Copy-Item $Sidecar $portableDir
 Copy-Item $Ffprobe $portableDir
 

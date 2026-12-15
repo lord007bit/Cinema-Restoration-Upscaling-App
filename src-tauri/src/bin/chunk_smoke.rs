@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Phase 3 acceptance smoke (Gate 3): long-GOP 2-chunk seam test, atomic
 //! pause/crash resume, single-command stitch WITH and WITHOUT subtitle
 //! streams, immediate temp cleanup, and read-only source enforcement.

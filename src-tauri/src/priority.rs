@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Windows process priority (PLAN §3.5): Eco / Balanced / Full Speed.
 //! Applied to the FFmpeg child process handle; changing mode mid-job applies
 //! to the *next* chunk, never kills the running one.

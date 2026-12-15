@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Preset → filtergraph builder (PLAN §4.3) + aspect-preserving scaling math
 //! (PLAN §4.4). `resources/presets.json` is the single source of truth for
 //! era-preset chains; this module adds the device handoff wrapping (Vulkan

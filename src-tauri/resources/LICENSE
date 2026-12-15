@@ -672,3 +672,31 @@ may consider it more useful to permit linking proprietary applications with
 the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <http://www.gnu.org/philosophy/why-not-lgpl.html>.
+
+ADDITIONAL ATTRIBUTION TERMS (GPLv3 Section 7(b))
+------------------------------------------------
+
+In addition to the terms of the GNU General Public License version 3,
+FilmSutra imposes the following attribution requirement on every
+redistribution and on every derivative work that includes its User
+Interface:
+
+  Any redistribution of this program, or of a derivative work that
+  includes its User Interface, must preserve — in a prominent place in
+  an "About" dialog or equivalent user-facing legal notices screen — the
+  author attribution:
+
+      Created by lord007bit — Copyright © 2026 lord007bit
+
+  together with a link to the canonical repository:
+
+      https://github.com/lord007bit/Cinema-Restoration-Upscaling-App
+
+These attribution terms are provided under section 7 of the GNU GPL
+version 3 and apply to the User Interface of this program. They do not
+relieve recipients of their obligations under the License for the
+covered work itself. If you do not agree to these attribution terms,
+you may not distribute this program or derivative works that include
+its User Interface.
+
+(C) 2026 lord007bit. FilmSutra — Threading classics into the future.

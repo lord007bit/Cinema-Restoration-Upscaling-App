@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /* Era preset cards — metallic film-reel aesthetic (UI LOCK, Gate 1 hybrid).
  *
  * Each card is a brushed-metal plate with an inset highlight and an amber
