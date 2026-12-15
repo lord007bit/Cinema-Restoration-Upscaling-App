@@ -115,12 +115,15 @@ fn main() {
     });
 
     // 3. GPU availability: libplacebo present AND the PLAN §4.3 Vulkan
-    //    pre-flight (init_hw_device + hwupload/hwdownload roundtrip) exits 0.
-    //    Headless runners / machines without an ICD take the documented CPU
-    //    lanczos fallback (PLAN §7 row 13) — same rule as tests/smoke/run_smoke.mjs
-    //    and tools::gpu_path_status (single source of truth).
-    let (has_libplacebo, preflight) = tools::gpu_path_status(&ffmpeg);
-    let mut gpu = preflight;
+    //    pre-flight (init_hw_device + hwupload/hwdownload roundtrip) exits 0
+    //    on vk:0 or vk:1 (Gate 4 fold-in 2). Headless runners / machines
+    //    without an ICD take the documented CPU lanczos fallback (PLAN §7
+    //    row 13) — same rule as tests/smoke/run_smoke.mjs and
+    //    tools::gpu_path_status (single source of truth).
+    let gpu_status = tools::gpu_path_status(&ffmpeg);
+    let has_libplacebo = gpu_status.libplacebo;
+    let mut gpu = gpu_status.device.is_some();
+    let vk_index = gpu_status.device.unwrap_or(0);
     let shaders_dir = cwd.join("src-tauri/resources/shaders");
     if gpu && !shaders_dir.is_dir() {
         println!(
@@ -132,7 +135,10 @@ fn main() {
     println!(
         "libplacebo: {} | vulkan pre-flight: {} → {}",
         if has_libplacebo { "present" } else { "absent" },
-        if preflight { "OK" } else { "FAIL" },
+        match gpu_status.device {
+            Some(i) => format!("OK (vk:{i})"),
+            None => "FAIL".to_string(),
+        },
         if gpu {
             "Vulkan hwupload path"
         } else {
@@ -205,10 +211,11 @@ fn main() {
         print!("encode {:<24} ... ", preset.id);
         let mut cmd = Command::new(&ffmpeg);
         if gpu {
-            // PLAN §4.3/fix 3: explicit device handoff for the hwupload path.
+            // PLAN §4.3/fix 3: explicit device handoff for the hwupload path
+            // (instance index from the preflight — fold-in 2).
             cmd.args([
                 "-init_hw_device",
-                "vulkan=vk:0",
+                &format!("vulkan=vk:{vk_index}"),
                 "-filter_hw_device",
                 "vk",
             ]);

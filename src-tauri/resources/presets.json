@@ -14,7 +14,7 @@
         { "filter": "hqdn3d=4.0:3.0:6.0:4.5" },
         { "filter": "eq=contrast=1.08:saturation=1.12:brightness=0.01:gamma=1.0" },
         { "filter": "colorbalance=rs=0.02:gs=0.01:bs=-0.02:rm=0.01:gm=0.0:bm=-0.01" },
-        { "filter": "libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=<SHADER>:deband=true" },
+        { "filter": "libplacebo=w=<W>:h=<H>:upscaler=ewa_lanczos:custom_shader_path=<SHADER>:deband=true" },
         { "filter": "noise=alls=6:allf=t+u" },
         { "filter": "format=yuv420p" },
         { "filter": "setsar=1" }
@@ -30,7 +30,7 @@
         { "filter": "bwdif=mode=send_frame:parity=auto:deint=auto", "when": "interlaced" },
         { "filter": "deblock=block=8:alpha=0.20:beta=0.15" },
         { "filter": "hqdn3d=3.2:2.4:5.5:4.0" },
-        { "filter": "libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=<SHADER>:deband=true" },
+        { "filter": "libplacebo=w=<W>:h=<H>:upscaler=ewa_lanczos:custom_shader_path=<SHADER>:deband=true" },
         { "filter": "noise=alls=4:allf=t" },
         { "filter": "format=yuv420p" },
         { "filter": "setsar=1" }
@@ -44,7 +44,7 @@
       "custom": false,
       "steps": [
         { "filter": "deblock=block=8:alpha=0.08:beta=0.05" },
-        { "filter": "libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=<SHADER>:deband=true" },
+        { "filter": "libplacebo=w=<W>:h=<H>:upscaler=ewa_lanczos:custom_shader_path=<SHADER>:deband=true" },
         { "filter": "cas=strength=0.5" },
         { "filter": "noise=alls=2:allf=t" },
         { "filter": "format=yuv420p" },
