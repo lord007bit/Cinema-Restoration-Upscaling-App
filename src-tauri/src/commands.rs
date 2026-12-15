@@ -136,16 +136,7 @@ pub fn render_preview(
     // never drift from the rendered path (Gate 5 fold-in 2).
     // Bundled shaders (production resource dir) with the repo-relative
     // path as the dev/CI fallback — same rule as the smoke binaries.
-    let shaders_dir = app
-        .path()
-        .resource_dir()
-        .ok()
-        .map(|d| d.join("shaders"))
-        .filter(|d| d.is_dir())
-        .or_else(|| {
-            let p = PathBuf::from("src-tauri/resources/shaders");
-            p.is_dir().then_some(p)
-        });
+    let shaders_dir = Some(resolve_shaders_dir(&app));
 
     preview::render_pair(&preview::PreviewRequest {
         source: &src,
@@ -323,6 +314,34 @@ fn build_chain(
     } else {
         Ok(filtergraph::build_filtergraph(preset, &ctx))
     }
+}
+
+/// Locate the bundled shaders folder across every layout we ship:
+/// portable (`<exe>/shaders` or `<exe>/resources/shaders`), NSIS
+/// (`<install>/resources/shaders`), dev from repo root or `src-tauri/`
+/// (Phase 6 fold-in 3/4 — was resource_dir/shaders only, which never
+/// matches the bundle entry `resources/shaders`).
+fn resolve_shaders_dir(app: &AppHandle) -> PathBuf {
+    let res = app.path().resource_dir().ok();
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(r) = &res {
+        candidates.push(r.join("shaders"));
+        candidates.push(r.join("resources").join("shaders"));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("shaders"));
+            candidates.push(dir.join("resources").join("shaders"));
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("src-tauri").join("resources").join("shaders"));
+        candidates.push(cwd.join("resources").join("shaders"));
+    }
+    candidates
+        .into_iter()
+        .find(|d| d.join("FSRCNNX_x2_16-0-4-1.glsl").is_file())
+        .unwrap_or_else(|| PathBuf::from("src-tauri/resources/shaders"))
 }
 
 fn event_hook(app: &AppHandle) -> job::JobHook {
@@ -545,14 +564,7 @@ pub async fn start_job(
         ffmpeg,
         ffprobe,
         work_dir: work_dir.clone(),
-        shaders_dir: Some(
-            app.path()
-                .resource_dir()
-                .map(|d| d.join("shaders"))
-                .ok()
-                .filter(|d| d.is_dir())
-                .unwrap_or_else(|| PathBuf::from("src-tauri/resources/shaders")),
-        ),
+        shaders_dir: Some(resolve_shaders_dir(&app)),
         target_chunk_s: 300.0,
         priority,
     };
@@ -615,14 +627,7 @@ pub async fn resume_job(
         ffmpeg,
         ffprobe,
         work_dir: dir.clone(),
-        shaders_dir: Some(
-            app.path()
-                .resource_dir()
-                .map(|d| d.join("shaders"))
-                .ok()
-                .filter(|d| d.is_dir())
-                .unwrap_or_else(|| PathBuf::from("src-tauri/resources/shaders")),
-        ),
+        shaders_dir: Some(resolve_shaders_dir(&app)),
         target_chunk_s: state.target_chunk_s,
         priority: state.priority,
     };
@@ -826,13 +831,7 @@ pub fn system_info() -> Result<SystemInfo, String> {
 /// Bundled GLSL shaders for the Custom Director shader picker.
 #[tauri::command]
 pub fn list_shaders(app: AppHandle) -> Result<Vec<String>, String> {
-    let dir = app
-        .path()
-        .resource_dir()
-        .map(|d| d.join("shaders"))
-        .ok()
-        .filter(|d| d.is_dir())
-        .unwrap_or_else(|| PathBuf::from("src-tauri/resources/shaders"));
+    let dir = resolve_shaders_dir(&app);
     let mut out = Vec::new();
     if let Ok(rd) = fs::read_dir(&dir) {
         for e in rd.flatten() {

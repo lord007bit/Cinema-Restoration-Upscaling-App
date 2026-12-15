@@ -1,0 +1,96 @@
+# FilmSutra release packaging (Phase 6) — produces BOTH:
+#   1. per-user NSIS installer (no admin, no PATH pollution)
+#   2. self-contained portable ZIP (exe + pinned sidecar + shaders + licenses)
+#
+# Prerequisites (run once per release machine):
+#   1. Pin the sidecar (Gate-2 fix 1 — never a rolling URL):
+#        powershell -File scripts/fetch-ffmpeg.ps1 -PrintHash
+#      paste the hash into $PinnedSha256, re-run WITHOUT -PrintHash.
+#   2. Node 22+ and the Rust MSVC toolchain.
+#
+# Usage:
+#   powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
+#   powershell -File scripts/build-installer.ps1 -SkipSidecarCheck   # dev only
+
+param(
+    [switch]$SkipSidecarCheck
+)
+
+$ErrorActionPreference = "Stop"
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$Triple   = "x86_64-pc-windows-msvc"
+$Sidecar  = Join-Path $RepoRoot "src-tauri\binaries\ffmpeg-$Triple.exe"
+$Ffprobe  = Join-Path $RepoRoot "src-tauri\binaries\ffprobe-$Triple.exe"
+
+Write-Host "== FilmSutra release build ==" -ForegroundColor Cyan
+
+# ---------------------------------------------------------- sidecar ----
+if (-not ((Test-Path $Sidecar) -and (Test-Path $Ffprobe))) {
+    if ($SkipSidecarCheck) { throw "Sidecar missing and -SkipSidecarCheck given." }
+    Write-Host "Sidecar not staged — running scripts/fetch-ffmpeg.ps1 ..." -ForegroundColor Yellow
+    & (Join-Path $PSScriptRoot "fetch-ffmpeg.ps1")
+}
+if (-not $SkipSidecarCheck) {
+    # Fail-closed for release builds: the pin must be configured (Fix 1/2).
+    $fetchSrc = Get-Content -Raw (Join-Path $PSScriptRoot "fetch-ffmpeg.ps1")
+    if ($fetchSrc -match '\$PinnedSha256\s*=\s*""') {
+        throw "No SHA-256 pin in scripts/fetch-ffmpeg.ps1 — run fetch-ffmpeg.ps1 -PrintHash and paste the value first (release builds must be pinned)."
+    }
+    Write-Host "Sidecar SHA-256 pin present." -ForegroundColor Green
+    # Strict feature check (Fix 2): libplacebo must exist in the sidecar.
+    $filters = & $Sidecar -hide_banner -filters 2>&1 | Out-String
+    if ($filters -notmatch "\slibplacebo\s") {
+        throw "Sidecar is missing libplacebo — refusing to package (release hard-fail, PLAN §3.4)."
+    }
+    Write-Host "libplacebo present in sidecar." -ForegroundColor Green
+}
+
+# ------------------------------------------------------- frontend + NSIS
+Push-Location $RepoRoot
+try {
+    npm install
+    if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
+    npm run build
+    if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
+
+    # bundle.targets = ["nsis"] in tauri.conf.json → per-user installer.
+    npx tauri build
+    if ($LASTEXITCODE -ne 0) { throw "tauri build failed" }
+}
+finally {
+    Pop-Location
+}
+
+$nsisDir = Join-Path $RepoRoot "target\release\bundle\nsis"
+$installer = Get-ChildItem -Path $nsisDir -Filter "*.exe" -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $installer) { throw "NSIS installer not found in $nsisDir" }
+Write-Host "NSIS installer: $($installer.FullName)" -ForegroundColor Green
+
+# ---------------------------------------------------------- portable ----
+$portableRoot = Join-Path $RepoRoot "target\release\bundle\portable"
+$portableDir  = Join-Path $portableRoot "FilmSutra"
+if (Test-Path $portableDir) { Remove-Item -Recurse -Force $portableDir }
+New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+
+# App exe + Tauri sidecars (resolve_tool looks next to current_exe first).
+Copy-Item (Join-Path $RepoRoot "target\release\filmsutra.exe") $portableDir
+Copy-Item $Sidecar $portableDir
+Copy-Item $Ffprobe $portableDir
+
+# Shaders (resolve_shaders_dir checks <exe>/shaders) + licenses.
+Copy-Item -Recurse (Join-Path $RepoRoot "src-tauri\resources\shaders") (Join-Path $portableDir "shaders")
+Copy-Item (Join-Path $RepoRoot "LICENSE") $portableDir
+Copy-Item (Join-Path $RepoRoot "README.md") $portableDir
+
+# Presets are compiled into the exe (include_str!) — nothing else needed.
+$zip = Join-Path $portableRoot "FilmSutra-portable.zip"
+if (Test-Path $zip) { Remove-Item -Force $zip }
+Compress-Archive -Path $portableDir -DestinationPath $zip -CompressionLevel Optimal
+Write-Host "Portable ZIP:    $zip" -ForegroundColor Green
+
+Write-Host ""
+Write-Host "Deliverables:" -ForegroundColor Cyan
+Write-Host "  1. $($installer.FullName)"
+Write-Host "  2. $zip"
+Write-Host "Next: tests/qa/SMART-TV-QA.md (real-movie + TV matrix)."
