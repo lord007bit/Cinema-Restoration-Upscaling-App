@@ -14,7 +14,11 @@
 #   either breaks builds within ~2 weeks. The LAST build of each month is
 #   kept for TWO YEARS, so we pin a monthly tag:
 #     release : autobuild-2026-11-30-12-45   (November 2026 monthly, kept to 2028-11)
-#     asset   : ffmpeg-n9.1-7-gb19b76de55-win64-gpl-9.1.zip  (FFmpeg 9.1 release branch, static GPL)
+#     asset   : ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip  (FFmpeg 8.1 release branch, static GPL)
+#               Branch note: the 9.1-branch assets of the same monthlies were
+#               probed WITHOUT the libplacebo filter (the strict release guard
+#               would refuse them); the 8.1-branch asset passes every required
+#               filter + encoder (probe-libplacebo.yml, ALLPASS).
 #   Re-pin procedure (before the 2-year window lapses, or to upgrade):
 #     pick the newest tag named autobuild-YYYY-MM-31-* (or -30/-29) from
 #     https://github.com/FFmpeg-Builds/ffmpeg-builds/releases , take its
@@ -36,12 +40,13 @@ param(
 $ErrorActionPreference = "Stop"
 
 $ReleaseTag  = "autobuild-2026-11-30-12-45"   # monthly tag - kept 2 years (BtbN retention policy)
-$AssetName   = "ffmpeg-n9.1-7-gb19b76de55-win64-gpl-9.1.zip"
+$AssetName   = "ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip"
 $BaseUrl     = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$ReleaseTag/$AssetName"
 
-# SHA-256 of $AssetName (GitHub release-asset digest, sha256:9eed0a1d...04a14;
-# equals -PrintHash output - set for the v1.0.0 release build).
-$PinnedSha256 = "9eed0a1d7afe36f2ecb44c03104a545c62ef87cc017f7d862ea18bffe0204a14"
+# SHA-256 of $AssetName (GitHub release-asset digest, sha256:69f58130...762264;
+# equals -PrintHash output - ALLPASS: libplacebo/cas/deblock/hqdn3d/bwdif/
+# eq/noise filters + libx264/libx265 encoders, probed by probe-libplacebo.yml).
+$PinnedSha256 = "69f58130894c67902d03a475cc3faec8ed621118f803b32a954d430035762264"
 
 $RepoRoot    = Split-Path -Parent $PSScriptRoot
 $BinDir      = Join-Path $RepoRoot "src-tauri\binaries"

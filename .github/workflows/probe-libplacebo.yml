@@ -53,12 +53,13 @@ jobs:
           foreach ($tag in $tags) {
             try {
               $rel = gh api "repos/FFmpeg-Builds/ffmpeg-builds/releases/tags/$tag" | ConvertFrom-Json
-              $asset = $rel.assets | Where-Object { $_.name -match '-win64-gpl-' -and $_.name -notmatch 'shared' } | Select-Object -First 1
-              if (-not $asset) {
+              $assets = @($rel.assets | Where-Object { $_.name -match '-win64-gpl-' -and $_.name -notmatch 'shared' })
+              if ($assets.Count -eq 0) {
                 Write-Output "::notice title=probe::$tag :: no win64-gpl asset"
                 continue
               }
-              Write-Output "::notice title=probe::$tag :: asset $($asset.name)"
+              $asset = $assets | Select-Object -First 1
+              Write-Output "::notice title=probe::$tag :: asset(s) $(($assets | ForEach-Object name) -join ' ')"
               $zip = Join-Path $work "$tag.zip"
               # browser_download_url serves the bytes directly (api asset URL
               # needs an Accept header and would hand back JSON).
