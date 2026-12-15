@@ -1,18 +1,21 @@
 //! FilmSutra core library (PLAN §3).
 //!
-//! Modules implement Phases 2–3 of the roadmap: probe → filtergraph →
+//! Modules implement Phases 2–4 of the roadmap: probe → filtergraph →
 //! encoder → telemetry → priority → chunker → job (atomic state, resume,
-//! single-command stitch). Preview arrives in Phase 4.
+//! single-command stitch) → preview (frame-aligned pair, quick-jump) →
+//! estimator (capped-VBR sizes, 2.2× disk pre-flight).
 //! Frontend never spawns processes — everything flows through the Tauri
 //! commands in [`commands`].
 
 pub mod chunker;
 pub mod commands;
 pub mod encoder;
+pub mod estimator;
 pub mod job;
 pub mod filtergraph;
 pub mod priority;
 pub mod probe;
+pub mod preview;
 pub mod telemetry;
 pub mod tools;
 
@@ -29,6 +32,10 @@ pub fn run() {
             commands::detect_encoders,
             commands::list_presets,
             commands::scale_target,
+            commands::render_preview,
+            commands::quick_jump_scan,
+            commands::estimate_size,
+            commands::check_disk_space,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FilmSutra");

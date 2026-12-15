@@ -69,7 +69,7 @@ Every subsystem below was researched against live GitHub / upstream sources befo
 - [AMD FidelityFX CAS](https://gpuopen.com/manuals/fidelityfx_sdk/samples/contrast-adaptive-sharpening/) + FFmpeg [`cas` filter](https://ayosec.github.io/ffmpeg-filters-docs/5.1/Filters/Video/cas.html) (`cas=strength=0..1`) — Contrast Adaptive Sharpening, the "crisp without halo" sharpener for the 2000s–2010s preset and Custom Director Mode.
 
 **What we adopt:**
-- Primary upscale path: FFmpeg `libplacebo` filter with `upscaler=jinc` + one bundled custom shader at a time (FSRCNNX-16 for quality, FSRCNNX-8 / ArtCNN for iGPU thermal safety, RAVU-Lite as alternate). Shaders ship as `.glsl` files in `src-tauri/resources/shaders/` and are passed via `custom_shader_path` (exact option name verified at build time against `ffmpeg -h filter=libplacebo` — see §4.3).
+- Primary upscale path: FFmpeg `libplacebo` filter with `upscaler=ewa_lanczos` + one bundled custom shader at a time (FSRCNNX-16 for quality, FSRCNNX-8 / ArtCNN for iGPU thermal safety, RAVU-Lite as alternate). Shaders ship as `.glsl` files in `src-tauri/resources/shaders/` and are passed via `custom_shader_path` (exact option name verified at build time against `ffmpeg -h filter=libplacebo` — see §4.3).
 - CAS as a post-upscale `cas` filter (CPU) or CAS shader (GPU) — exposed as the **Sharpness** slider (0–1).
 - KrigBilateral-style chroma handling is inherited from `libplacebo`'s chroma upscaling; we do not add a separate chroma pass.
 - **License hygiene:** FSRCNNX / RAVU are LGPL-3.0-or-later; libplacebo is LGPL-2.1+; FFmpeg full build is GPLv3. All are compatible with shipping a GPL FFmpeg sidecar + LGPL shaders with attribution files (`SHADER-LICENSES.txt` pattern from MavPlayer). No non-free codecs (no `libfdk-aac`).
@@ -327,7 +327,7 @@ ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate,avg_frame
   -init_hw_device vulkan=vk:0 -filter_hw_device vk
   …CPU filters before upscale (bwdif/deblock/hqdn3d/eq/colorbalance)…
   ,format=yuv420p,hwupload,
-  libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=<SHADER>:deband=true…,
+  libplacebo=w=<W>:h=<H>:upscaler=ewa_lanczos:custom_shader_path=<SHADER>:deband=true…,
   hwdownload,format=yuv420p,
   …CPU post-filters (cas, noise)…,setsar=1
   ```
@@ -357,7 +357,7 @@ eq=contrast=1.08:saturation=1.12:brightness=0.01:gamma=1.0,
 colorbalance=rs=0.02:gs=0.01:bs=-0.02:rm=0.01:gm=0.0:bm=-0.01,
 
 # 1080p shader upscale (FSRCNNX-16, Jinc base):
-libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=<SHADER>,
+libplacebo=w=<W>:h=<H>:upscaler=ewa_lanczos:custom_shader_path=<SHADER>,
 
 # Fine synthetic grain re-injection (masks denoise waxiness):
 noise=alls=6:allf=t+u,
@@ -367,7 +367,7 @@ format=yuv420p,setsar=1
 
 Full chain (interlaced example):
 ```text
-bwdif=mode=send_frame:parity=auto:deint=auto,deblock=block=8:alpha=0.15:beta=0.10,hqdn3d=4.0:3.0:6.0:4.5,eq=contrast=1.08:saturation=1.12:brightness=0.01,libplacebo=w=1920:h=1080:upscaler=jinc:custom_shader_path=FSRCNNX_x2_16-0-4-1.glsl,noise=alls=6:allf=t+u,format=yuv420p,setsar=1
+bwdif=mode=send_frame:parity=auto:deint=auto,deblock=block=8:alpha=0.15:beta=0.10,hqdn3d=4.0:3.0:6.0:4.5,eq=contrast=1.08:saturation=1.12:brightness=0.01,libplacebo=w=1920:h=1080:upscaler=ewa_lanczos:custom_shader_path=FSRCNNX_x2_16-0-4-1.glsl,noise=alls=6:allf=t+u,format=yuv420p,setsar=1
 ```
 
 #### Preset 2 — 90s VCD / Early DVD Rip
@@ -386,7 +386,7 @@ hqdn3d=3.2:2.4:5.5:4.0,
 # GPU deband (libplacebo) BEFORE grain — removes VCD banding on the GPU at
 # zero CPU cost; gradfun after noise is deliberately NOT used (it would blur
 # the grain we just added):
-libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=ArtCNN_C4F16.glsl:deband=true,
+libplacebo=w=<W>:h=<H>:upscaler=ewa_lanczos:custom_shader_path=ArtCNN_C4F16.glsl:deband=true,
 
 # Subtle grain to mask banding (added after deband so grain stays crisp):
 noise=alls=4:allf=t,
@@ -401,7 +401,7 @@ format=yuv420p,setsar=1
 deblock=block=8:alpha=0.08:beta=0.05,
 
 # Chroma upscale + crisp 1080p shader upscale (FSRCNNX-8 — fast, iGPU-safe):
-libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=FSRCNNX_x2_8-0-4-1.glsl,
+libplacebo=w=<W>:h=<H>:upscaler=ewa_lanczos:custom_shader_path=FSRCNNX_x2_8-0-4-1.glsl,
 
 # Contrast Adaptive Sharpening (crisp without halos):
 cas=strength=0.5,

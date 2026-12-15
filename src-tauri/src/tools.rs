@@ -90,13 +90,14 @@ pub fn gpu_path_status(ffmpeg: &Path) -> GpuStatus {
         return GpuStatus { libplacebo: false, device: None };
     }
     for index in [0u32, 1u32] {
+        let device = format!("vulkan=vk:{index}");
         let ok = Command::new(ffmpeg)
             .args([
                 "-hide_banner",
                 "-loglevel",
                 "error",
                 "-init_hw_device",
-                &format!("vulkan=vk:{index}"),
+                device.as_str(),
                 "-filter_hw_device",
                 "vk",
                 "-f",

@@ -134,6 +134,26 @@ jobs:
           NOTICE=$(tail -c 1500 chunk-smoke.log | tr '\n' '~')
           echo "::notice title=chunk-smoke output tail::$NOTICE"
           exit $STATUS
+      - name: "cargo run --bin preview_smoke (Phase 4: aligned pair + quick-jump + estimator)"
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          export CARGO_TERM_COLOR=never
+          export FILMSUTRA_FFMPEG="$(command -v ffmpeg.exe || command -v ffmpeg || true)"
+          export FILMSUTRA_FFPROBE="$(command -v ffprobe.exe || command -v ffprobe || true)"
+          echo "ffmpeg=$FILMSUTRA_FFMPEG ffprobe=$FILMSUTRA_FFPROBE"
+          STATUS=0
+          cargo run --manifest-path src-tauri/Cargo.toml --bin preview_smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee preview-smoke.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "FAIL|error|panicked" preview-smoke.log | head -14 | while IFS= read -r line; do
+              echo "::error title=preview_smoke (windows)::$line"
+            done
+            awk '/panicked/{p=1; print "::error title=panic payload::" $0; next} p{print "::error title=panic payload::" $0; p=0}' preview-smoke.log | head -6
+          fi
+          NOTICE=$(tail -c 1500 preview-smoke.log | tr '\n' '~')
+          echo "::notice title=preview-smoke output tail::$NOTICE"
+          exit $STATUS
 
   linux:
     name: Linux (compile + unit + smoke)
@@ -255,4 +275,23 @@ jobs:
           fi
           NOTICE=$(tail -c 1500 chunk-smoke.log | tr '\n' '~')
           echo "::notice title=chunk-smoke output tail::$NOTICE"
+          exit $STATUS
+      - name: "cargo run --bin preview_smoke (Phase 4: aligned pair + quick-jump + estimator)"
+        run: |
+          set +e
+          set -o pipefail
+          export CARGO_TERM_COLOR=never
+          export FILMSUTRA_FFMPEG="$(command -v ffmpeg.exe || command -v ffmpeg || true)"
+          export FILMSUTRA_FFPROBE="$(command -v ffprobe.exe || command -v ffprobe || true)"
+          echo "ffmpeg=$FILMSUTRA_FFMPEG ffprobe=$FILMSUTRA_FFPROBE"
+          STATUS=0
+          cargo run --manifest-path src-tauri/Cargo.toml --bin preview_smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee preview-smoke.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "FAIL|error|panicked" preview-smoke.log | head -14 | while IFS= read -r line; do
+              echo "::error title=preview_smoke (linux)::$line"
+            done
+            awk '/panicked/{p=1; print "::error title=panic payload::" $0; next} p{print "::error title=panic payload::" $0; p=0}' preview-smoke.log | head -6
+          fi
+          NOTICE=$(tail -c 1500 preview-smoke.log | tr '\n' '~')
+          echo "::notice title=preview-smoke output tail::$NOTICE"
           exit $STATUS
