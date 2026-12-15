@@ -12,7 +12,7 @@
 pub fn keep_awake(enable: bool) {
     #[cfg(windows)]
     unsafe {
-        use windows::Win32::System::Threading::{
+        use windows::Win32::System::Power::{
             SetThreadExecutionState, THREAD_EXECUTION_STATE,
         };
         // Win32 values (esflags): ES_CONTINUOUS 0x80000000,
