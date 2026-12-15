@@ -141,14 +141,25 @@ mod tests {
     }
 
     #[test]
-    fn budget_mode_marks_from_budget() {
+    fn budget_mode_hard_cap_within_budget() {
         let v = crate::encoder::compute_vbv(10_800.0, 192_000, Some(8.0), crate::encoder::QualityTier::Balanced);
         let e = estimate_size(&v, 10_800.0, 192_000);
         assert!(e.from_budget);
-        assert!(e.max_cap_bytes > e.typical_bytes);
-        // A budget-mode hard cap must at least reflect the requested budget
-        // (+ the 2% container allowance): the user asked for ≤ 8 GB.
-        assert!(e.max_cap_bytes >= 8_000_000_000, "cap {} vs budget 8 GB", e.max_cap_bytes);
+        // Gate 5 fold-in 1: in budget mode the Hard Max Size Cap must be
+        // ≤ the user's budget (audio + container overhead + VBV buffer
+        // slack subtracted before deriving the rate), and still land in a
+        // useful range — not a token under-run.
+        assert!(
+            e.max_cap_bytes <= 8_000_000_000,
+            "cap {} must be ≤ 8 GB budget",
+            e.max_cap_bytes
+        );
+        assert!(
+            e.max_cap_bytes >= 6_000_000_000,
+            "cap {} should use most of the 8 GB budget",
+            e.max_cap_bytes
+        );
+        assert!(e.typical_bytes < e.max_cap_bytes);
     }
 
     #[test]

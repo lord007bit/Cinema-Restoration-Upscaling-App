@@ -23,12 +23,14 @@ pub const PREVIEW_SECONDS: f64 = 15.0;
 /// Quick-jump probe raster (tiny → ~1 s of decode per point).
 pub const PROBE_W: usize = 64;
 pub const PROBE_H: usize = 36;
-/// Points sampled across the middle 60% (Gate 4 fold-in 4).
-pub const QUICK_JUMP_POINTS: usize = 24;
+/// Points sampled across the middle 60% (Gate 4 fold-in 4; **16 / batch 4
+/// since Gate 5 fold-in 3** — HDD-safe: ≤4 concurrent seeks keeps spinning
+/// external USB drives from thrashing while a scan still finishes fast).
+pub const QUICK_JUMP_POINTS: usize = 16;
 /// Luma (0–255) below which the darkest point counts as a real "dark" scene.
 pub const DARK_LUMA_THRESHOLD: f64 = 64.0;
-/// Concurrent probes per batch (fold-in 4: keeps a 24-point scan ≈ 1–2 s).
-const PROBE_BATCH: usize = 8;
+/// Concurrent probes per batch (Gate 5 fold-in 3: 4 — HDD-safe).
+const PROBE_BATCH: usize = 4;
 
 /// One rendered preview pair. `render_id` is unique per render — the
 /// frontend appends `?v={render_id}` to the asset URLs and re-keys the
@@ -122,6 +124,27 @@ pub fn build_preview_args(
         out.to_string_lossy().into_owned(),
     ]);
     args
+}
+
+/// Remove every rendered preview artifact from `out_dir` (Gate 5 fold-in 2:
+/// switching movies or starting an encode must never leave stale frames
+/// behind for the WebView2 media cache to find).
+pub fn purge(out_dir: &Path) -> Result<usize, String> {
+    let mut removed = 0usize;
+    if !out_dir.is_dir() {
+        return Ok(0);
+    }
+    let entries = std::fs::read_dir(out_dir)
+        .map_err(|e| format!("preview purge read {}: {e}", out_dir.display()))?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.extension().map(|e| e == "mp4").unwrap_or(false) {
+            if std::fs::remove_file(&p).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    Ok(removed)
 }
 
 /// Parameters for one preview render. Core is Tauri-free so `preview_smoke`

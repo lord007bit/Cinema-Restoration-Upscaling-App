@@ -204,10 +204,23 @@ pub fn compute_vbv(
 
     let (video_kbps, from_budget) = match budget_gb {
         Some(gb) if gb > 0.0 && duration_s > 0.0 => {
-            let budget_bytes = gb * 1024f64 * 1024f64 * 1024f64;
-            let raw = budget_bytes * 8.0 / duration_s / 1000.0 - audio_kbps as f64;
-            let kbps = (raw * 0.98).round().max(800.0) as u64;
-            (kbps, true)
+            // Gate 5 fold-in 1: the Hard Max Size Cap must be ≤ the chosen
+            // budget. Derive the nominal rate only AFTER subtracting audio,
+            // container overhead (÷ 1.02 — mirrors
+            // estimator::CONTAINER_OVERHEAD) and the VBV buffer slack
+            // (bufsize = 2×rate ⇒ +2 s of video). Decimal GB (10^9)
+            // everywhere — backend and UI show the same unit.
+            //   cap = (video×(dur+2) + audio) × 1.02 ≤ budget
+            //   ⇒ video ≤ (budget/1.02 − audio_bytes) × 8/1000 / (dur+2)
+            // FLOOR (never round up): rounding up can push the cap over
+            // the budget by up to one kbps of slack.
+            let budget_bytes = gb * 1_000_000_000.0;
+            let audio_bytes = (audio_kbps as f64) * 1000.0 / 8.0 * duration_s;
+            let headroom = (budget_bytes / 1.02 - audio_bytes).max(0.0);
+            let kbps = (headroom * 8.0 / 1000.0 / (duration_s + 2.0))
+                .floor()
+                .max(800.0);
+            (kbps as u64, true)
         }
         _ => {
             let kbps = match (tier, true) {
@@ -317,18 +330,32 @@ mod tests {
 
     #[test]
     fn budget_worked_example() {
-        // §4.5: 2.5 h movie, 3 GB budget, 192 kbps audio.
-        // (3×1024³×8/9000/1000 − 192) × 0.98 = (2863.31 − 192) × 0.98
-        // = 2617.9 → ≈ 2618 kbps.
+        // §4.5 (Gate 5 fold-in 1): 2.5 h movie, 3 GB (decimal) budget,
+        // 192 kbps audio. Nominal is derived so the HARD CAP
+        // (video×(dur+2) + audio) × 1.02 lands at/below 3e9 bytes:
+        //   audio_bytes = 192e3/8 × 9000 = 216,000,000
+        //   headroom    = 3e9/1.02 − 216e6 = 2,725,176,470
+        //   video       = floor(2,725,176,470 × 8/1000 / 9002) = 2421 kbps
         let v = compute_vbv(9000.0, 192_000, Some(3.0), QualityTier::Balanced);
         assert!(
-            (v.video_kbps as i64 - 2618).abs() <= 5,
+            (v.video_kbps as i64 - 2421).abs() <= 2,
             "got {}",
             v.video_kbps
         );
         assert_eq!(v.maxrate_kbps, v.video_kbps);
         assert_eq!(v.bufsize_kbps, v.video_kbps * 2);
         assert!(v.from_budget);
+        // The promise: hard cap ≤ budget (audio + overhead + VBV slack
+        // were all subtracted before deriving the rate).
+        let cap_bytes = ((v.maxrate_kbps as f64 * 9000.0 + v.bufsize_kbps as f64)
+            * 1000.0
+            / 8.0
+            + 192_000.0 / 8.0 * 9000.0)
+            * 1.02;
+        assert!(
+            cap_bytes <= 3_000_000_000.0,
+            "cap {cap_bytes} must be ≤ 3 GB budget"
+        );
     }
 
     #[test]

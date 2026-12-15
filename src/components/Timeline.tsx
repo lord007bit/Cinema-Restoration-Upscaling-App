@@ -143,7 +143,7 @@ export default function Timeline({ duration, position, onSeek, quickJump, onJump
         {chip("closeup", "Close-up", qj?.closeup_s ?? null)}
         {!qj && (
           <span className="text-[11px]" style={{ color: "var(--fs-muted)" }}>
-            run a scan to find dark / close-up scenes (24 probes · middle 60%, credits skipped)
+            run a scan to find dark / close-up scenes (16 probes · middle 60%, credits skipped)
           </span>
         )}
         {qj && (

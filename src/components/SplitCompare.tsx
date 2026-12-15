@@ -34,6 +34,7 @@ export default function SplitCompare({ pair, onClose }: Props) {
   const [zoom, setZoom] = useState<1 | 2>(1);
   const [time, setTime] = useState(0);
   const [drag, setDrag] = useState(false);
+  const [isFs, setIsFs] = useState(false);
   const frame = 1 / (pair.fps > 0 ? pair.fps : 24);
 
   const asset = (p: string) => `${convertFileSrc(p)}?v=${pair.render_id}`;
@@ -112,19 +113,54 @@ export default function SplitCompare({ pair, onClose }: Props) {
     seekTo(frac * pair.duration_s);
   };
 
-  // Keyboard: space toggles, arrows step frames (stage is focusable).
-  const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === " ") {
-      e.preventDefault();
-      toggle();
-    } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      step(e.shiftKey ? -24 : -1);
-    } else if (e.key === "ArrowRight") {
-      e.preventDefault();
-      step(e.shiftKey ? 24 : 1);
+
+  const toggleFs = useCallback(() => {
+    if (document.fullscreenElement === stageRef.current) {
+      void document.exitFullscreen?.();
+    } else {
+      void stageRef.current?.requestFullscreen?.();
     }
-  };
+  }, []);
+
+  // Keyboard shortcuts (Phase 5 scope): Space play/pause, ←/→ ±1 frame
+  // (Shift = ±1 s), F fullscreen. Document-level so they work without
+  // focusing the stage; skipped when a form control owns the key.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "SELECT" ||
+          t.tagName === "TEXTAREA" ||
+          t.tagName === "BUTTON")
+      ) {
+        return;
+      }
+      if (e.key === " ") {
+        e.preventDefault();
+        toggle();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        step(e.shiftKey ? -24 : -1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        step(e.shiftKey ? 24 : 1);
+      } else if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        toggleFs();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [toggle, step, toggleFs]);
+
+  // Fullscreen tracking for the floating slider bar (Concept B).
+  useEffect(() => {
+    const onChange = () => setIsFs(document.fullscreenElement === stageRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
 
   // Pause both when the tab hides — one clock never left running blind.
   useEffect(() => {
@@ -142,7 +178,6 @@ export default function SplitCompare({ pair, onClose }: Props) {
         key={pair.render_id}
         ref={stageRef}
         tabIndex={0}
-        onKeyDown={onKey}
         onClick={onStageClick}
         onPointerDown={(e) => e.currentTarget === e.target && undefined}
         className="relative w-full cursor-crosshair overflow-hidden rounded border outline-none select-none"
@@ -213,6 +248,47 @@ export default function SplitCompare({ pair, onClose }: Props) {
           </div>
         </div>
 
+        {/* Floating translucent slider bar (Concept B, fullscreen) —
+            divider scrub + transport that never hides behind the OS chrome. */}
+        {isFs && (
+          <div
+            className="absolute bottom-8 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full border px-4 py-2"
+            style={{
+              background: "rgba(26,21,18,0.62)",
+              borderColor: "rgba(242,232,213,0.25)",
+              backdropFilter: "blur(8px)",
+              boxShadow: "0 4px 18px rgba(0,0,0,0.55)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={toggle}
+              className="rounded px-3 py-1 text-xs font-medium"
+              style={{ background: "var(--fs-amber)", color: "#1a1512" }}
+            >
+              {playing ? "❚❚" : "▶"}
+            </button>
+            <span className="fs-mono text-xs" style={{ color: "var(--fs-cream)" }}>
+              {fmt(time)}
+            </span>
+            <input
+              type="range"
+              min={2}
+              max={98}
+              step={0.1}
+              value={divider}
+              onChange={(e) => setDivider(Number(e.target.value))}
+              aria-label="Compare split"
+              className="w-48 accent-[var(--fs-amber)]"
+              style={{ background: "transparent" }}
+            />
+            <span className="fs-mono text-[10px]" style={{ color: "var(--fs-muted)" }}>
+              split {divider.toFixed(0)}%
+            </span>
+          </div>
+        )}
+
         {/* Clip scrub strip */}
         <div className="absolute right-0 bottom-0 left-0 h-1.5" style={{ background: "rgba(242,232,213,0.15)" }}>
           <div
@@ -259,11 +335,14 @@ export default function SplitCompare({ pair, onClose }: Props) {
             </button>
           ))}
           <button
-            onClick={() => stageRef.current?.requestFullscreen?.()}
+            onClick={toggleFs}
             className="rounded border px-2 py-1"
-            style={{ borderColor: "var(--fs-border-strong)" }}
+            style={{
+              borderColor: isFs ? "var(--fs-amber)" : "var(--fs-border-strong)",
+              color: isFs ? "var(--fs-amber)" : "var(--fs-cream)",
+            }}
           >
-            ⛶ Fullscreen
+            {isFs ? "✕ Exit ⛶" : "⛶ Fullscreen (F)"}
           </button>
           {onClose && (
             <button onClick={onClose} className="rounded border px-2 py-1" style={{ borderColor: "var(--fs-border-strong)" }}>

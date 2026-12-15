@@ -1,6 +1,6 @@
 # PLAN.md — FilmSutra: Windows 1080p Cinema Restoration & Upscaling App
 
-> **Status:** PLAN approved (PR #1). Gate 1 APPROVED — UI direction locked. Gate 2 APPROVED — core pipeline green (`GATE-2-REPORT.md`). Gate 3 APPROVED — chunked resume & auto-cleanup (`GATE-3-REPORT.md`), Phase 4 authorized with 5 fold-in hardening items (all implemented). Phase 4 (preview studio, quick-jump, estimator, disk pre-flight) COMPLETE — **Gate 4 submitted for review** (`GATE-4-REPORT.md`); Phase 5 not started.
+> **Status:** PLAN approved (PR #1). Gate 1 APPROVED — UI direction locked. Gate 2 APPROVED (`GATE-2-REPORT.md`). Gate 3 APPROVED (`GATE-3-REPORT.md`). **Gate 4 APPROVED** (`GATE-4-REPORT.md`) — Phase 5 authorized with 3 fold-in fixes (budget cap ≤ budget, WebView2 preview/CSP hygiene, HDD-safe quick-jump 16/batch-4); **Default Size Policy locked: Quality Balanced + 1-click budget chips (Auto/3/4/6 GB/Custom)**. **Phase 5 COMPLETE (Commits A–D)** — `GATE-5-REPORT.md` **SUBMITTED — stop at Gate 5** (Phase 6 locked until approval).
 > **Product name (locked):** **FilmSutra** — *Threading classics into the future.* Bundle ID: `com.filmsutra.app`.
 > **UI direction (locked at Gate 1):** **Concept A — Projection Booth** (deep charcoal `#1A1512`, amber `#E8A33D`, cream `#F2E8D5`) + hybrid upgrades: compact color-coded numbered chunk grid `01..36` with collapsible FFmpeg log drawer (from Concept C), Fullscreen Preview toggle with floating translucent slider bar and very subtle grain texture (from Concept B), copy accuracy (1080p / native fps / size budget / VBV cap — no 4K placeholder labels). App icon: FilmSutra film-reel "F" mark (user-supplied).
 > **Platform:** Windows 11 desktop, 100% local / offline, zero Python / PyTorch / cloud dependencies.
@@ -482,10 +482,14 @@ The user picks a **Size Budget** (GB) or **Quality** (CRF/CQ). The app always de
 ```text
 duration_s  = probed duration
 audio_kbps  = sum of copied audio bitrates (from ffprobe; 0 if none)
-budget_bytes = user_budget_GB * 1024^3
+budget_bytes = user_budget_GB * 10^9            # decimal GB — same unit the UI shows
 overhead    = 2% (container + subtitles + safety margin)
 
-video_bitrate_kbps = max(800, (budget_bytes * 8 / duration_s / 1000 - audio_kbps) * 0.98)
+# Gate 5 fold-in 1: derive the nominal rate only AFTER subtracting audio,
+# container overhead and the VBV buffer slack, so the HARD CAP
+# (video×(duration+2) + audio) × 1.02 can never exceed the budget:
+#   video ≤ (budget / 1.02 − audio_bytes) × 8/1000 / (duration + 2)   [FLOOR]
+video_bitrate_kbps = max(800, floor((budget_bytes / 1.02 − audio_kbps*1000/8*duration_s) * 8/1000 / (duration_s + 2)))
 maxrate_kbps       = video_bitrate_kbps
 bufsize_kbps       = 2 * video_bitrate_kbps        # 2 s VBV buffer
 ```
@@ -522,8 +526,8 @@ Encoder flags (all encoders, capped VBR):
 | Compact | 5 Mbps | 3.5 Mbps | Small files, still clean. |
 | Budget 3 GB / 4 GB / 6 GB | computed | computed | Formula above; VBV enforces the cap. |
 
-**Worked example:** 2.5 h movie (9000 s), 3 GB budget, 192 kbps audio:
-`video_cap = (3×1024³×8/9000/1000 − 192) × 0.98 = (2863.31 − 192) × 0.98 ≈ 2618 kbps` → capped VBR flags `-crf <mapped> -maxrate 2618k -bufsize 5236k` (x264) / `-cq <mapped> -maxrate 2618k -bufsize 5236k` (NVENC). Quality-priority scenes get more, static scenes get less; the ceiling guarantees ≈ 2.9 GB output, never 30 GB.
+**Worked example:** 2.5 h movie (9000 s), 3 GB budget, 192 kbps audio *(Gate 5 fold-in 1: cap ≤ budget)*:
+`audio_bytes = 192e3/8 × 9000 = 216 MB` → `video = floor((3e9/1.02 − 216e6) × 8/1000 / 9002) = 2421 kbps` → hard cap = `(2421×9002)×125 + 216e6)×1.02 ≈ 2.94 GB ≤ 3 GB` ✓ → capped VBR flags `-crf <mapped> -maxrate 2421k -bufsize 4842k` (x264) / `-cq <mapped> …` (NVENC). Quality-priority scenes get more, static scenes get less; the ceiling guarantees ≤ 3.00 GB output, never 30 GB.
 
 **Live estimator** (`estimator.rs`): recomputes on every slider move — shows projected GB, video kbps, audio kbps, duration, and a green/amber/red disk-space verdict against the **2.2× estimated output** pre-flight requirement (§4.6). Formula is identical to the encoder flags (single source of truth).
 
@@ -759,13 +763,13 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 1. **`-fps_mode passthrough`** on every chunk encode (Frame Rate = Preserve) — kills the mid-chunk +1 fill frame (Linux job B quirk) at the muxer level.
 2. **libplacebo upscaler `jinc` → `ewa_lanczos`** everywhere (`presets.json`, `filtergraph.rs`, `run_smoke.mjs`, this plan) — `jinc` verified broken on FFmpeg 9: *"No such scaler preset 'jinc'"*. Vulkan instance probe **`vk:0` → `vk:1` → CPU fallback** (`tools::GpuStatus`), persisted as `JobState.vk_index` (hybrid-laptop adapters).
 3. **Preview pair frame-alignment:** byte-identical input seek (`-ss` µs-floored + `-t 15` on BOTH sides), `setpts=PTS-STARTPTS`, `yuv420p`, `-movflags +faststart`, post-render equal-frame-count hard error; `assetProtocol` enabled scoped `$APPLOCALDATA/preview/**/*`; per-render **`render_id` nonce** (`?v=` query + element `key`) busts the WebView2 media cache on every slider change/re-render.
-4. **Quick-jump:** 24 × 1-second probes across the middle 60% (credits skipped), batches of 8 concurrent → Mid 50% / Dark (min mean luma, honest `dark_is_dark` flag) / Close-up (center-region gradient energy) in ~1–2 s on 3.5-h multi-GB files.
+4. **Quick-jump:** 16 × 1-second probes across the middle 60% (credits skipped), batches of 4 concurrent *(Gate 5 fold-in 3: was 24/batch-8 — 4 workers keep spinning USB drives from thrashing)* → Mid 50% / Dark (min mean luma, honest `dark_is_dark` flag) / Close-up (center-region gradient energy).
 5. **Capped-VBR honest estimator:** **Hard Max Size Cap** (VBV ceiling: `maxrate×duration + bufsize`) shown beside the typical estimate; **2.2× max-cap** free-disk pre-flight via `fs2::available_space` on the actual work/output volume before a job may start.
 
 ### Phase 4 — 15s Split-Screen Preview & Size Estimator (Gate 4)
 
 **Work (implemented `156c64d`):**
-- `preview.rs`: `build_preview_args` (pure — identical `-ss`/`-t 15` input seeks, `setpts=PTS-STARTPTS`, `yuv420p`, `-fps_mode passthrough`, `+faststart`, `-crf 18 -preset ultrafast -an` on both sides), `render_pair` (stale outputs purged first, GPU `vk:{n}` init only when the chain contains libplacebo, post-render **equal-frame-count hard check**, `render_id` nonce), `quick_jump` (24 probes × 1 s, batches of 8, `rawvideo gray 64×36` pipe — zero frame dumps).
+- `preview.rs`: `build_preview_args` (pure — identical `-ss`/`-t 15` input seeks, `setpts=PTS-STARTPTS`, `yuv420p`, `-fps_mode passthrough`, `+faststart`, `-crf 18 -preset ultrafast -an` on both sides), `render_pair` (stale outputs purged first, GPU `vk:{n}` init only when the chain contains libplacebo, post-render **equal-frame-count hard check**, `render_id` nonce), `quick_jump` (16 probes × 1 s, batches of 4 after Gate 5 fold-in 3, `rawvideo gray 64×36` pipe — zero frame dumps).
 - `SplitCompare.tsx`: two `<video>` single-clock sync (hard resync > ½ frame), draggable amber divider, ±1-frame step (Shift = 1 s), 100/200% zoom anchored at the split, fullscreen toggle, `?v={render_id}` + element `key` cache busting.
 - `estimator.rs`: `estimate_size` (typical + **Hard Max Size Cap** via VBV ceiling math, 2% container allowance) + `check_disk_space` (nearest-existing-ancestor volume, `free ≥ 2.2 × cap`, `fs2`).
 - `Timeline.tsx`: film-strip scrubber (perforations, amber playhead), timestamp picker for the next cut, quick-jump chips with landmark ticks (red) + honest luma note.
@@ -781,6 +785,13 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 
 ### Phase 5 — Custom Frontend Implementation (Gate 5)
 
+**Gate-4 approval carry-overs (fold into the start of Phase 5):**
+1. **Budget cap direction (estimator):** in Budget mode the **Hard Max Size Cap ≤ the chosen budget** — audio, 2% container overhead and the 2 s VBV buffer slack are subtracted before the rate is derived (floor, never round up); **decimal GB (10⁹) everywhere** — backend, estimator, disk check and UI all show the same unit.
+2. **WebView2 preview hygiene:** renders live in `app_local_data_dir()/preview` — the same Tauri resolver as the `$APPLOCALDATA/preview/**/*` asset scope (no hardcoded `FilmSutra` folder); CSP now sets `media-src 'self' asset: http://asset.localhost https://asset.localhost`; stale previews are purged on movie switch (`clear_preview`) and before an encode starts.
+3. **HDD-safe quick-jump:** 16 sample points, batches of **4** concurrent workers (was 24/8).
+
+**Locked at Gate 4:** **Default Size Policy = Quality Balanced** (tier nominal) with 1-click **Size Budget chips** — `Auto Balanced · 3 GB · 4 GB · 6 GB · Custom` — beside the live Estimator showing *Est. typical* **and** *Hard Max Size Cap*.
+
 **Work:**
 - Full React UI per the Phase 1 concept pick (`tokens.css` + components in §3.3).
 - Import → Preview Studio → Encode (telemetry: per-chunk bar, Chunk N/M, FPS, ETA, disk usage, logs) → Done flow.
@@ -794,7 +805,13 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 - [ ] UI matches the approved mockup (side-by-side review with user).
 - [ ] Keyboard + mouse usable; no layout breakage at 1366×768 (minimum window).
 
-**Gate 5:** User approves the UI. → Unlocks Phase 6.
+**Implementation record (Phase 5, Commits A–D):**
+- **Commit A `38ed7b4` (fold-ins):** budget-mode Hard Max Size Cap ≤ chosen budget (decimal GB backend+UI); preview path = `app_local_data_dir()` + CSP `media-src` line + purge on movie switch/encode start; quick-jump 16 points / batch 4.
+- **Commit B `b52b3a0` (job layer):** `include_audio`/`include_subs` toggles (stitch maps `-map 1:a?`/`-map 1:s?` only when selected; subs → MKV, off → MP4 `+faststart`), `priority` Eco/Balanced/Full Speed persisted per job; push-only `JobEvent` stream (`progress`/`chunks`/`log`/`finished`) via `-progress pipe:2` + stderr reader thread (zero polling §3.2); `start_job`/`resume_job`/`pause_job`/`cancel_job` (kill current ffmpeg + watcher purge) / `find_interrupted_job` / `reveal_output` / `list_shaders`; shared chain builder with the Preview Studio; `tauri-plugin-dialog`.
+- **Commit C `c675dcf` (frontend):** stage flow Import → Preview → Encode → Done; native drag-drop + file picker + stream inventory + Resume banner; metallic era preset cards + Custom Director sliders; budget chips Auto/3/4/6 GB beside the estimator; Concept C chunk grid `01..36` with live FPS/ETA/temp bar; Pause After Current Chunk, Cancel, collapsible FFmpeg log drawer; Done screen (open folder, verification, next movie); SplitCompare `Space`/`←`/`→`/`F` shortcuts + Concept B floating translucent slider bar in fullscreen.
+- **Commit D:** PLAN status + `GATE-5-REPORT.md`.
+
+**Gate 5:** ⏳ **SUBMITTED** (`GATE-5-REPORT.md`) — user approves the UI → unlocks Phase 6.
 
 ### Phase 6 — Packaging, Multi-GB Stress Testing & Smart TV QA (Gate 6)
 

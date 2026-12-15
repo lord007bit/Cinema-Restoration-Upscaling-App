@@ -205,6 +205,7 @@ fn main() {
         threads,
         x264_preset,
         use_gpu,
+        true, true,
         cfg_a.clone(),
     )
     .expect("create job A");
@@ -381,6 +382,7 @@ fn main() {
         threads,
         x264_preset,
         use_gpu,
+        true, true,
         cfg_b.clone(),
     )
     .expect("create job B");
@@ -469,6 +471,7 @@ fn main() {
         threads,
         x264_preset,
         use_gpu,
+        true, true,
         cfg_c,
     )
     .expect("create tamper job");

@@ -173,3 +173,102 @@ export const estimateSize = (
 
 export const checkDiskSpace = (path: string, max_cap_bytes: number) =>
   invoke<DiskCheck>("check_disk_space", { path, maxCapBytes: max_cap_bytes });
+
+/** Purge stale preview renders (called on movie switch / before encode). */
+export const clearPreview = () => invoke<number>("clear_preview");
+
+// ------------------------------------------------------------ Phase 5 ----
+
+/** One chunk's row in the Concept C grid (`01..36`). */
+export interface ChunkInfo {
+  index: number;
+  start_s: number;
+  end_s: number;
+  status: "pending" | "encoding" | "verifying" | "done" | "failed";
+  sha256?: string | null;
+  frame_count: number;
+  duration_s?: number | null;
+  attempts: number;
+}
+
+/** Import → Encode resume banner / done-screen identity. */
+export interface JobSummary {
+  job_id: string;
+  work_dir: string;
+  phase: string;
+  source: string;
+  preset_id: string;
+  chunks_done: number;
+  chunks_total: number;
+  output_path: string;
+  last_error?: string | null;
+  created_at: number;
+}
+
+/**
+ * Push-only job events (§3.2) — never polled. serde `tag = "kind"` with
+ * struct variants serializes FLAT: `{ kind: "progress", frame, fps, … }`.
+ */
+export type JobEvent =
+  | {
+      kind: "progress";
+      job_id: string;
+      chunk_index: number;
+      chunk_total: number;
+      frame: number;
+      fps: number;
+      out_time_s: number;
+      chunk_duration_s: number;
+      temp_bytes: number;
+      free_bytes: number;
+    }
+  | {
+      kind: "chunks";
+      job_id: string;
+      phase: string;
+      chunks: ChunkInfo[];
+      output_path: string;
+      last_error?: string | null;
+    }
+  | { kind: "log"; job_id: string; line: string }
+  | {
+      kind: "finished";
+      job_id: string;
+      outcome: "complete" | "paused" | "failed";
+      output_path: string;
+      error?: string | null;
+    };
+
+export type PriorityMode = "eco" | "balanced" | "full_speed";
+
+export type StartJobArgs = {
+  source: string;
+  presetId?: string | null;
+  custom?: DirectorSliders | null;
+  shader?: string | null;
+  tier?: "high" | "balanced" | "compact" | null;
+  budgetGb?: number | null;
+  priority?: PriorityMode | null;
+  codec?: "h264" | "h265" | null;
+  includeAudio?: boolean | null;
+  includeSubs?: boolean | null;
+};
+
+export const startJob = (args: StartJobArgs) =>
+  invoke<JobSummary>("start_job", args);
+
+export const resumeJob = (work_dir: string) =>
+  invoke<JobSummary>("resume_job", { workDir: work_dir });
+
+export const pauseJob = () => invoke<string>("pause_job");
+
+export const cancelJob = () => invoke<string>("cancel_job");
+
+/** Newest unfinished job (Resume banner) — `null` when everything is clean. */
+export const findInterruptedJob = () =>
+  invoke<JobSummary | null>("find_interrupted_job");
+
+export const revealOutput = (path: string) =>
+  invoke<void>("reveal_output", { path });
+
+export const listShaders = () => invoke<string[]>("list_shaders");

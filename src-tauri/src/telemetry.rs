@@ -60,6 +60,31 @@ fn parse_time_us(value: &str) -> u64 {
     ((h * 3600 + m * 60) as f64 * 1e6 + secs * 1e6) as u64
 }
 
+/// True for `-progress pipe:` key=value lines (frame=, fps=, out_time…).
+/// Real FFmpeg log/error lines are NOT progress keys and must reach the
+/// log drawer (Phase 5).
+pub fn is_progress_line(line: &str) -> bool {
+    let key = line.trim().split('=').next().unwrap_or("");
+    matches!(
+        key,
+        "frame"
+            | "fps"
+            | "speed"
+            | "bitrate"
+            | "total_size"
+            | "out_time"
+            | "out_time_us"
+            | "out_time_ms"
+            | "stream_0_0_q"
+            | "stream_0_1_q"
+            | "stream_0_0_s"
+            | "stream_0_1_s"
+            | "drop_frames"
+            | "dup_frames"
+            | "progress"
+    ) || key.starts_with("stream_")
+}
+
 /// Read a `-progress` stream line-by-line, invoking `on_update` per line that
 /// changed the state. Returns the final [`Progress`].
 pub fn read_progress<R: BufRead, F: FnMut(&Progress)>(reader: R, mut on_update: F) -> Progress {
