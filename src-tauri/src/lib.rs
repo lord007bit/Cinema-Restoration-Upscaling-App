@@ -1,12 +1,15 @@
 //! FilmSutra core library (PLAN §3).
 //!
-//! Modules implement Phase 2 of the roadmap: probe → filtergraph → encoder →
-//! telemetry → priority. Chunking/job state/preview arrive in Phases 3–4.
+//! Modules implement Phases 2–3 of the roadmap: probe → filtergraph →
+//! encoder → telemetry → priority → chunker → job (atomic state, resume,
+//! single-command stitch). Preview arrives in Phase 4.
 //! Frontend never spawns processes — everything flows through the Tauri
 //! commands in [`commands`].
 
+pub mod chunker;
 pub mod commands;
 pub mod encoder;
+pub mod job;
 pub mod filtergraph;
 pub mod priority;
 pub mod probe;

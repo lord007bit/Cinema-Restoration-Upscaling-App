@@ -117,35 +117,9 @@ fn main() {
     // 3. GPU availability: libplacebo present AND the PLAN §4.3 Vulkan
     //    pre-flight (init_hw_device + hwupload/hwdownload roundtrip) exits 0.
     //    Headless runners / machines without an ICD take the documented CPU
-    //    lanczos fallback (PLAN §7 row 13) — same rule as tests/smoke/run_smoke.mjs.
-    let has_libplacebo = tools::capture(&ffmpeg, &["-hide_banner", "-filters"])
-        .map(|(out, _, _)| {
-            out.lines().any(|l| l.split_whitespace().any(|w| w == "libplacebo"))
-        })
-        .unwrap_or(false);
-    let preflight = has_libplacebo
-        && Command::new(&ffmpeg)
-            .args([
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-init_hw_device",
-                "vulkan=vk:0",
-                "-filter_hw_device",
-                "vk",
-                "-f",
-                "lavfi",
-                "-i",
-                "color=s=64x64:d=0.1",
-                "-vf",
-                "format=yuv420p,hwupload,hwdownload",
-                "-f",
-                "null",
-                "-",
-            ])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false);
+    //    lanczos fallback (PLAN §7 row 13) — same rule as tests/smoke/run_smoke.mjs
+    //    and tools::gpu_path_status (single source of truth).
+    let (has_libplacebo, preflight) = tools::gpu_path_status(&ffmpeg);
     let mut gpu = preflight;
     let shaders_dir = cwd.join("src-tauri/resources/shaders");
     if gpu && !shaders_dir.is_dir() {

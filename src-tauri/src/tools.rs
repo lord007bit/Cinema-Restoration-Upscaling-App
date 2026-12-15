@@ -65,6 +65,51 @@ pub fn resolve_tool(name: &str) -> Result<PathBuf, String> {
     Ok(PathBuf::from(name))
 }
 
+/// `(libplacebo_present, vulkan_preflight_ok)` — the PLAN §4.3 pre-flight:
+/// libplacebo in `-filters` AND `-init_hw_device vulkan=vk:0` +
+/// `format=yuv420p,hwupload,hwdownload` roundtrip exits 0. Headless runners
+/// / machines without an ICD get `(true/false)` or `(false, false)` and
+/// callers take the documented CPU lanczos fallback (PLAN §7 row 13).
+pub fn gpu_path_status(ffmpeg: &Path) -> (bool, bool) {
+    let has_libplacebo = capture(ffmpeg, &["-hide_banner", "-filters"])
+        .map(|(out, _, _)| {
+            out.lines()
+                .any(|l| l.split_whitespace().any(|w| w == "libplacebo"))
+        })
+        .unwrap_or(false);
+    if !has_libplacebo {
+        return (false, false);
+    }
+    let ok = Command::new(ffmpeg)
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-init_hw_device",
+            "vulkan=vk:0",
+            "-filter_hw_device",
+            "vk",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=s=64x64:d=0.1",
+            "-vf",
+            "format=yuv420p,hwupload,hwdownload",
+            "-f",
+            "null",
+            "-",
+        ])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    (true, ok)
+}
+
+/// GPU path usable? (see [`gpu_path_status`].)
+pub fn vulkan_available(ffmpeg: &Path) -> bool {
+    gpu_path_status(ffmpeg).1
+}
+
 /// Run a tool, capture stdout/stderr, return (stdout, stderr, success).
 pub fn capture(program: &Path, args: &[&str]) -> Result<(String, String, bool), String> {
     let out = Command::new(program)

@@ -114,6 +114,26 @@ jobs:
           NOTICE=$(tail -c 1500 smoke.log | tr '\n' '~')
           echo "::notice title=smoke output tail::$NOTICE"
           exit $STATUS
+      - name: "cargo run --bin chunk_smoke (Phase 3: 2-chunk seam + resume)"
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          export CARGO_TERM_COLOR=never
+          export FILMSUTRA_FFMPEG="$(command -v ffmpeg.exe || command -v ffmpeg || true)"
+          export FILMSUTRA_FFPROBE="$(command -v ffprobe.exe || command -v ffprobe || true)"
+          echo "ffmpeg=$FILMSUTRA_FFMPEG ffprobe=$FILMSUTRA_FFPROBE"
+          STATUS=0
+          cargo run --manifest-path src-tauri/Cargo.toml --bin chunk_smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee chunk-smoke.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "\[FAIL\]|error|panicked" chunk-smoke.log | head -14 | while IFS= read -r line; do
+              echo "::error title=chunk_smoke (windows)::$line"
+            done
+            awk '/panicked/{p=1; print "::error title=panic payload::" $0; next} p{print "::error title=panic payload::" $0; p=0}' chunk-smoke.log | head -6
+          fi
+          NOTICE=$(tail -c 1500 chunk-smoke.log | tr '\n' '~')
+          echo "::notice title=chunk-smoke output tail::$NOTICE"
+          exit $STATUS
 
   linux:
     name: Linux (compile + unit + smoke)
@@ -216,4 +236,23 @@ jobs:
           fi
           NOTICE=$(tail -c 1500 smoke.log | tr '\n' '~')
           echo "::notice title=smoke output tail::$NOTICE"
+          exit $STATUS
+      - name: "cargo run --bin chunk_smoke (Phase 3: 2-chunk seam + resume)"
+        run: |
+          set +e
+          set -o pipefail
+          export CARGO_TERM_COLOR=never
+          export FILMSUTRA_FFMPEG="$(command -v ffmpeg.exe || command -v ffmpeg || true)"
+          export FILMSUTRA_FFPROBE="$(command -v ffprobe.exe || command -v ffprobe || true)"
+          echo "ffmpeg=$FILMSUTRA_FFMPEG ffprobe=$FILMSUTRA_FFPROBE"
+          STATUS=0
+          cargo run --manifest-path src-tauri/Cargo.toml --bin chunk_smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee chunk-smoke.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "\[FAIL\]|error|panicked" chunk-smoke.log | head -14 | while IFS= read -r line; do
+              echo "::error title=chunk_smoke (linux)::$line"
+            done
+            awk '/panicked/{p=1; print "::error title=panic payload::" $0; next} p{print "::error title=panic payload::" $0; p=0}' chunk-smoke.log | head -6
+          fi
+          NOTICE=$(tail -c 1500 chunk-smoke.log | tr '\n' '~')
+          echo "::notice title=chunk-smoke output tail::$NOTICE"
           exit $STATUS
