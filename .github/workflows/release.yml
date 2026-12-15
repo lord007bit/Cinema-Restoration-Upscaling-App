@@ -53,27 +53,7 @@ jobs:
 
       - name: Build NSIS installer + portable ZIP (pin + libplacebo guards)
         shell: pwsh
-        run: |
-          pnpm --version 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "pnpm not found - installing via npm"
-            npm install -g pnpm | Out-Host
-          }
-          $out = pwsh -NoProfile -File scripts/build-installer.ps1 2>&1
-          $code = $LASTEXITCODE
-          $out | ForEach-Object { Write-Host "$_" }
-          if ($code -ne 0) {
-            $out | ForEach-Object {
-              $line = "$_"
-              if ($line -match 'error|refusing|missing|not found|cannot|failed' -or $line -match 'Exception') {
-                Write-Output "::error title=build-installer::$line"
-              }
-            }
-            Write-Host "--- bundle tree (diagnostic) ---"
-            Get-ChildItem -Recurse "$env:GITHUB_WORKSPACE\src-tauri\target\release\bundle" -ErrorAction SilentlyContinue |
-              ForEach-Object { Write-Host $_.FullName }
-            exit $code
-          }
+        run: pwsh -NoProfile -File scripts/build-installer.ps1
 
       - name: Publish artifacts to the GitHub Release
         shell: bash
