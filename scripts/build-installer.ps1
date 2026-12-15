@@ -88,9 +88,15 @@ try {
         $tb = npx tauri build 2>&1
         $tbCode = $LASTEXITCODE
         $tb | ForEach-Object { Write-Host "$_" }
+        # Full log as a CI artifact (job logs are unreachable from the sandbox).
+        $logDir = Join-Path $RepoRoot "build-logs"
+        New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+        $tb | Set-Content -Path (Join-Path $logDir "tauri-build.log")
         if ($tbCode -ne 0) {
-            $tail = ($tb | Select-Object -Last 25) -join "`n"
-            throw "npx tauri build failed (exit $tbCode):`n$tail"
+            # Annotations truncate at newlines - collapse the tail to one line.
+            $tail = (($tb | Select-Object -Last 30) -join ' | ') -replace '\s+', ' '
+            if ($tail.Length -gt 3000) { $tail = $tail.Substring($tail.Length - 3000) }
+            throw "npx tauri build failed (exit $tbCode): $tail"
         }
     }
     finally {

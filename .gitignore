@@ -18,3 +18,6 @@ tests/fixtures/*
 .DS_Store
 Thumbs.db
 *.swp
+
+# release-build diagnostics (uploaded as CI artifacts, never committed)
+build-logs/

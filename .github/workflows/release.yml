@@ -55,6 +55,14 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/build-installer.ps1
 
+      - name: Upload build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-diagnostics
+          path: build-logs/
+          if-no-files-found: ignore
+
       - name: Publish artifacts to the GitHub Release
         shell: bash
         env:
