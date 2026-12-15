@@ -1,0 +1,219 @@
+# FilmSutra CI — compile-checks the Rust backend (Tauri v2), builds the
+# frontend, runs unit tests (filtergraph §4.4 math, VBV §4.5, telemetry) and
+# the Phase 2 30-second preset smoke test against a runner-provided FFmpeg.
+#
+# Note: failed step logs are only readable in the GitHub UI; this workflow
+# ALSO re-emits the first error lines as workflow annotations
+# (::error::…) so tooling can read them via the Checks API.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Windows (compile + unit + smoke)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Frontend install + build
+        shell: pwsh
+        run: |
+          npm install
+          npm run build
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Stub sidecar binaries (tauri-build externalBin existence check)
+        shell: bash
+        run: |
+          mkdir -p src-tauri/binaries
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            TRIPLE=x86_64-pc-windows-msvc
+            touch "src-tauri/binaries/ffmpeg-$TRIPLE.exe" "src-tauri/binaries/ffprobe-$TRIPLE.exe"
+          else
+            TRIPLE=x86_64-unknown-linux-gnu
+            for b in ffmpeg ffprobe; do
+              printf '#!/bin/sh\necho "stub %s"\nexit 0\n' "$b" > "src-tauri/binaries/$b-$TRIPLE"
+              chmod +x "src-tauri/binaries/$b-$TRIPLE"
+            done
+          fi
+          ls -la src-tauri/binaries/
+
+      - name: cargo check (all targets)
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          export CARGO_TERM_COLOR=never
+          STATUS=0
+          cargo check --manifest-path src-tauri/Cargo.toml --all-targets --message-format short 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee cargo-check.log || STATUS=$?
+          grep -E "error(\[[0-9A-Z]+\])?: |panicked|note: " cargo-check.log | head -10 | while IFS= read -r line; do
+            echo "::error title=cargo check (windows)::$line"
+          done
+          if [ "$STATUS" != "0" ]; then
+            cargo check --manifest-path src-tauri/Cargo.toml --all-targets --color never 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' >> cargo-check.log
+            grep -E "panicked|error: |error\[" cargo-check.log | tail -20 | while IFS= read -r line; do
+              echo "::error title=cargo check detail::$line"
+            done
+          fi
+          NOTICE=$(tail -c 1400 cargo-check.log | tr '\n' '~')
+          echo "::notice title=cargo-check output tail::$NOTICE"
+          echo "::notice title=exit status::$STATUS"
+          exit $STATUS
+      - name: cargo test (unit)
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          export CARGO_TERM_COLOR=never
+          STATUS=0
+          cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee cargo-test.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "(^|: )(error|failures:)|test .* FAILED" cargo-test.log | head -12 | while IFS= read -r line; do
+              echo "::error title=cargo test (windows)::$line"
+            done
+            awk '/panicked/{p=1; print "::error title=panic payload::" $0; next} p{print "::error title=panic payload::" $0; p=0}' cargo-test.log | head -6
+          fi
+          NOTICE=$(tail -c 1200 cargo-test.log | tr '\n' '~')
+          echo "::notice title=cargo-test output tail::$NOTICE"
+          exit $STATUS
+
+      - name: FFmpeg (smoke)
+        shell: pwsh
+        run: choco install ffmpeg -y --no-progress
+
+      - name: cargo run --bin smoke (30s × all presets)
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          export CARGO_TERM_COLOR=never
+          export FILMSUTRA_FFMPEG="$(command -v ffmpeg.exe || command -v ffmpeg || true)"
+          export FILMSUTRA_FFPROBE="$(command -v ffprobe.exe || command -v ffprobe || true)"
+          echo "ffmpeg=$FILMSUTRA_FFMPEG ffprobe=$FILMSUTRA_FFPROBE"
+          STATUS=0
+          cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee smoke.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "\[FAIL\]|error|panicked" smoke.log | head -12 | while IFS= read -r line; do
+              echo "::error title=smoke (windows)::$line"
+            done
+            awk '/panicked/{p=1; print "::error title=panic payload::" $0; next} p{print "::error title=panic payload::" $0; p=0}' smoke.log | head -6
+          fi
+          NOTICE=$(tail -c 1500 smoke.log | tr '\n' '~')
+          echo "::notice title=smoke output tail::$NOTICE"
+          exit $STATUS
+
+  linux:
+    name: Linux (compile + unit + smoke)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev \
+            libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
+            ffmpeg
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Frontend install + build
+        run: |
+          npm install
+          npm run build
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Stub sidecar binaries (tauri-build externalBin existence check)
+        shell: bash
+        run: |
+          mkdir -p src-tauri/binaries
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            TRIPLE=x86_64-pc-windows-msvc
+            touch "src-tauri/binaries/ffmpeg-$TRIPLE.exe" "src-tauri/binaries/ffprobe-$TRIPLE.exe"
+          else
+            TRIPLE=x86_64-unknown-linux-gnu
+            for b in ffmpeg ffprobe; do
+              printf '#!/bin/sh\necho "stub %s"\nexit 0\n' "$b" > "src-tauri/binaries/$b-$TRIPLE"
+              chmod +x "src-tauri/binaries/$b-$TRIPLE"
+            done
+          fi
+          ls -la src-tauri/binaries/
+
+      - name: cargo check (all targets)
+        run: |
+          set +e
+          set -o pipefail
+          export CARGO_TERM_COLOR=never
+          STATUS=0
+          cargo check --manifest-path src-tauri/Cargo.toml --all-targets --message-format short 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee cargo-check.log || STATUS=$?
+          grep -E "error(\[[0-9A-Z]+\])?: |panicked|note: " cargo-check.log | head -10 | while IFS= read -r line; do
+            echo "::error title=cargo check::$line"
+          done
+          if [ "$STATUS" != "0" ]; then
+            cargo check --manifest-path src-tauri/Cargo.toml --all-targets --color never 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' >> cargo-check.log
+            grep -E "panicked|error: |error\[" cargo-check.log | tail -20 | while IFS= read -r line; do
+              echo "::error title=cargo check detail::$line"
+            done
+          fi
+          NOTICE=$(tail -c 1400 cargo-check.log | tr '\n' '~')
+          echo "::notice title=cargo-check output tail::$NOTICE"
+          echo "::notice title=exit status::$STATUS"
+          exit $STATUS
+      - name: cargo test (unit)
+        run: |
+          set +e
+          set -o pipefail
+          export CARGO_TERM_COLOR=never
+          STATUS=0
+          cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee cargo-test.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "(^|: )(error|failures:)|test .* FAILED" cargo-test.log | head -12 | while IFS= read -r line; do
+              echo "::error title=cargo test (linux)::$line"
+            done
+            awk '/panicked/{p=1; print "::error title=panic payload::" $0; next} p{print "::error title=panic payload::" $0; p=0}' cargo-test.log | head -6
+          fi
+          NOTICE=$(tail -c 1200 cargo-test.log | tr '\n' '~')
+          echo "::notice title=cargo-test output tail::$NOTICE"
+          exit $STATUS
+
+      - name: cargo run --bin smoke (30s × all presets)
+        run: |
+          set +e
+          set -o pipefail
+          export CARGO_TERM_COLOR=never
+          export FILMSUTRA_FFMPEG="$(command -v ffmpeg.exe || command -v ffmpeg || true)"
+          export FILMSUTRA_FFPROBE="$(command -v ffprobe.exe || command -v ffprobe || true)"
+          echo "ffmpeg=$FILMSUTRA_FFMPEG ffprobe=$FILMSUTRA_FFPROBE"
+          STATUS=0
+          cargo run --manifest-path src-tauri/Cargo.toml --bin smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee smoke.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "\[FAIL\]|error|panicked" smoke.log | head -12 | while IFS= read -r line; do
+              echo "::error title=smoke (linux)::$line"
+            done
+            awk '/panicked/{p=1; print "::error title=panic payload::" $0; next} p{print "::error title=panic payload::" $0; p=0}' smoke.log | head -6
+          fi
+          NOTICE=$(tail -c 1500 smoke.log | tr '\n' '~')
+          echo "::notice title=smoke output tail::$NOTICE"
+          exit $STATUS
