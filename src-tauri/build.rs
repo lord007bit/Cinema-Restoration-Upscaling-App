@@ -5,8 +5,18 @@
 //!    build time, verify it exposes the filters/encoders FilmSutra requires
 //!    (`libplacebo`, `cas`, `deblock`, `hqdn3d`, `bwdif`, `libx264`, `libx265`).
 //!    Missing sidecar is a warning (fresh clone / CI) — `scripts/fetch-ffmpeg.ps1`
-//!    fills it. Set `FILMSUTRA_STRICT_SIDECAR=1` to turn warnings into hard
-//!    failures for release builds.
+//!    fills it.
+//!
+//! STRICTNESS (Gate 2 review fix 2):
+//!   - `PROFILE=release` OR `FILMSUTRA_STRICT_SIDECAR=1` → any missing required
+//!     filter/encoder on a REAL sidecar is a hard build failure. Release
+//!     packages must never ship without libplacebo (the GPU upscale path),
+//!     even though dev/CI machines fall back to a system FFmpeg at runtime.
+//!   - CI stages STUB sidecars (0-byte .exe / `echo stub` scripts) purely to
+//!     satisfy tauri-build's externalBin existence check. Stubs are detected
+//!     via `-version` and skipped in debug builds (warning), but a release
+//!     build with stubs fails loudly — packaging a stub would produce a
+//!     broken app.
 
 fn main() {
     tauri_build::build();
@@ -31,7 +41,9 @@ fn find_sidecar_ffmpeg() -> Option<std::path::PathBuf> {
 }
 
 fn check_sidecar_features() {
-    let strict = std::env::var("FILMSUTRA_STRICT_SIDECAR").is_ok_and(|v| v == "1");
+    let strict_env = std::env::var("FILMSUTRA_STRICT_SIDECAR").is_ok_and(|v| v == "1");
+    let release = std::env::var("PROFILE").is_ok_and(|p| p == "release");
+    let strict = strict_env || release;
 
     let Some(ffmpeg) = find_sidecar_ffmpeg() else {
         warn(
@@ -40,6 +52,27 @@ fn check_sidecar_features() {
         );
         return;
     };
+
+    // Stub detection: CI stages placeholder binaries that exit 0 without being
+    // FFmpeg. A real sidecar always reports "ffmpeg version" on -version.
+    let real = std::process::Command::new(&ffmpeg)
+        .args(["-hide_banner", "-version"])
+        .output()
+        .map(|o| {
+            o.status.success() && String::from_utf8_lossy(&o.stdout).contains("ffmpeg version")
+        })
+        .unwrap_or(false);
+    if !real {
+        let msg = format!(
+            "sidecar at {} is a stub/placeholder — feature check skipped; a REAL sidecar (scripts/fetch-ffmpeg.ps1) is required for release packages",
+            ffmpeg.display()
+        );
+        if release {
+            panic!("release build with stub sidecar: {msg}");
+        }
+        println!("cargo:warning={msg}");
+        return;
+    }
 
     let required_filters = ["libplacebo", "cas", "deblock", "hqdn3d", "bwdif", "eq", "noise"];
     let required_encoders = ["libx264", "libx265"];
@@ -50,11 +83,9 @@ fn check_sidecar_features() {
     {
         let text = String::from_utf8_lossy(&out.stdout);
         for f in required_filters {
-            if !text.contains(&format!(" {f} ")) && !text.contains(&format!(" {f}\n")) {
-                // `-filters` lines look like: " T.. V.... libplacebo        ..."
-                if !text.lines().any(|l| l.split_whitespace().any(|w| w == f)) {
-                    warn(strict, &format!("sidecar ffmpeg missing required filter: {f}"));
-                }
+            // `-filters` lines look like: " T.. V.... libplacebo        ..."
+            if !text.lines().any(|l| l.split_whitespace().any(|w| w == f)) {
+                warn(strict, &format!("sidecar ffmpeg missing required filter: {f}"));
             }
         }
     } else {
@@ -76,7 +107,7 @@ fn check_sidecar_features() {
 
 fn warn(strict: bool, msg: &str) {
     if strict {
-        panic!("FILMSUTRA_STRICT_SIDECAR: {msg}");
+        panic!("strict sidecar guard: {msg}");
     }
     println!("cargo:warning={msg}");
 }

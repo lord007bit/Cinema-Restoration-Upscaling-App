@@ -57,6 +57,10 @@ pub struct ProbeResult {
     pub subtitles: Vec<SubtitleStream>,
     /// Sorted keyframe timestamps in seconds (chunk boundaries, §4.6).
     pub keyframes_s: Vec<f64>,
+    /// Total video packet count (≈ frame count) from the same scan — used by
+    /// the final stitch verification (§4.6: `sum(chunk frames) ± 1`).
+    #[serde(default)]
+    pub video_packets: u64,
     /// Sum of all audio stream bitrates (bps) — size estimator input.
     pub total_audio_bps: i64,
 }
@@ -292,7 +296,7 @@ pub fn probe_file(path: &str) -> Result<ProbeResult, String> {
     let display_width = width as f64 * display_num as f64 / display_den as f64;
 
     // 2. Keyframe scan (packets, fast) → chunk boundary candidates.
-    let keyframes_s = scan_keyframes(&ffprobe, path)?;
+    let (keyframes_s, video_packets) = scan_keyframes(&ffprobe, path)?;
 
     // 3. Interlace verdict: field_order hint + authoritative idet pass (§4.1).
     let interlaced = detect_interlace(path, &field_order)?;
@@ -318,12 +322,13 @@ pub fn probe_file(path: &str) -> Result<ProbeResult, String> {
         audio,
         subtitles,
         keyframes_s,
+        video_packets,
         total_audio_bps,
     })
 }
 
-/// Sorted list of video keyframe timestamps (seconds).
-pub fn scan_keyframes(ffprobe: &Path, path: &str) -> Result<Vec<f64>, String> {
+/// Sorted list of video keyframe timestamps (seconds) + total packet count.
+pub fn scan_keyframes(ffprobe: &Path, path: &str) -> Result<(Vec<f64>, u64), String> {
     let (stdout, stderr, ok) = tools::capture(
         ffprobe,
         &[
@@ -341,9 +346,12 @@ pub fn scan_keyframes(ffprobe: &Path, path: &str) -> Result<Vec<f64>, String> {
     if !ok {
         return Err(format!("keyframe scan failed: {stderr}"));
     }
+    let mut packets: u64 = 0;
     let mut kfs: Vec<f64> = stdout
         .lines()
+        .filter(|l| !l.trim().is_empty())
         .filter_map(|line| {
+            packets += 1;
             let mut parts = line.split(',');
             let pts = parts.next()?.trim();
             let flags = parts.next().unwrap_or("");
@@ -356,7 +364,7 @@ pub fn scan_keyframes(ffprobe: &Path, path: &str) -> Result<Vec<f64>, String> {
         .collect();
     kfs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     kfs.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-    Ok(kfs)
+    Ok((kfs, packets))
 }
 
 /// `idet` on the first 10 s. `field_order` alone is not trusted (many rips lie).

@@ -1,12 +1,25 @@
 # FilmSutra — pinned BtbN FFmpeg sidecar fetcher (PLAN §3.4).
 #
-# Downloads an EXACT dated BtbN win64-gpl build, verifies SHA-256 when a pin
+# Downloads an EXACT BtbN win64-gpl build, verifies SHA-256 when a pin
 # is present, and stages ffmpeg.exe + ffprobe.exe as Tauri sidecars:
 #   src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe
 #   src-tauri/binaries/ffprobe-x86_64-pc-windows-msvc.exe
 #
-# Pinned release (autobuild 2026-12-13): asset
-#   ffmpeg-n8.1.4-18-g22b33bc196-win64-gpl.zip
+# PIN POLICY (Gate 2 review fix 1 — no rolling URLs):
+#   BtbN retention (their README): daily autobuilds are DELETED after 14 days
+#   and the floating "latest" release rewrites its assets in place — pinning
+#   either breaks builds within ~2 weeks. The LAST build of each month is
+#   kept for TWO YEARS, so we pin a monthly tag:
+#     release : autobuild-2026-11-30-12-45   (November 2026 monthly, kept to 2028-11)
+#     asset   : ffmpeg-n9.1-7-gb19b76de55-win64-gpl-9.1.zip  (FFmpeg 9.1 release branch, static GPL)
+#   Re-pin procedure (before the 2-year window lapses, or to upgrade):
+#     pick the newest tag named autobuild-YYYY-MM-31-* (or -30/-29) from
+#     https://github.com/FFmpeg-Builds/ffmpeg-builds/releases , take its
+#     *-win64-gpl-<branch>.zip release-branch asset, update the two constants
+#     below, run -PrintHash, paste the hash.
+#   Why not gyan.dev: choco/gyan "essentials" (what Windows CI installs) has
+#   no libplacebo (observed in CI), and BtbN's build scripts are the ones that
+#   ship 50-libplacebo.sh — the strict release guard in build.rs requires it.
 #
 # SHA-256 pinning: run once with -PrintHash to compute the hash of the pinned
 # asset, then paste it into $PinnedSha256 below (fail-closed on mismatch).
@@ -19,8 +32,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$ReleaseTag  = "autobuild-2026-12-13-12-49"
-$AssetName   = "ffmpeg-n8.1.4-18-g22b33bc196-win64-gpl.zip"
+$ReleaseTag  = "autobuild-2026-11-30-12-45"   # monthly tag — kept 2 years (BtbN retention policy)
+$AssetName   = "ffmpeg-n9.1-7-gb19b76de55-win64-gpl-9.1.zip"
 $BaseUrl     = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$ReleaseTag/$AssetName"
 
 # TODO(pin): paste the SHA-256 of $AssetName here (see -PrintHash).

@@ -1,6 +1,6 @@
 # PLAN.md — FilmSutra: Windows 1080p Cinema Restoration & Upscaling App
 
-> **Status:** PLAN approved (PR #1). Gate 1 APPROVED — UI direction locked. Phase 2 (core pipeline) in progress.
+> **Status:** PLAN approved (PR #1). Gate 1 APPROVED — UI direction locked. Gate 2 APPROVED — core pipeline green on Windows + Linux CI (`GATE-2-REPORT.md`). Phase 3 (chunked resume & auto-cleanup) in progress.
 > **Product name (locked):** **FilmSutra** — *Threading classics into the future.* Bundle ID: `com.filmsutra.app`.
 > **UI direction (locked at Gate 1):** **Concept A — Projection Booth** (deep charcoal `#1A1512`, amber `#E8A33D`, cream `#F2E8D5`) + hybrid upgrades: compact color-coded numbered chunk grid `01..36` with collapsible FFmpeg log drawer (from Concept C), Fullscreen Preview toggle with floating translucent slider bar and very subtle grain texture (from Concept B), copy accuracy (1080p / native fps / size budget / VBV cap — no 4K placeholder labels). App icon: FilmSutra film-reel "F" mark (user-supplied).
 > **Platform:** Windows 11 desktop, 100% local / offline, zero Python / PyTorch / cloud dependencies.
@@ -722,7 +722,12 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 - [ ] Hardware fallback chain verified (probe log shows detected encoder; forced-failure test falls back to `libx264`).
 - [ ] Zero frame dumps (verified: no PNG/JPG written during encode).
 
-**Gate 2:** User approves pipeline output (watches 30 s samples). → Unlocks Phase 3.
+**Gate 2:** ✅ **APPROVED** — pipeline output accepted (both smokes green; report in `GATE-2-REPORT.md`). → Unlocks Phase 3.
+
+**Gate 2 review fixes (3, now in force):**
+1. **Permanent FFmpeg pin** — `scripts/fetch-ffmpeg.ps1` no longer pins a rolling BtbN `autobuild-*` daily asset (dailies are deleted after 14 days; `latest` rewrites in place). Pinned instead to the **monthly tag `autobuild-2026-11-30-12-45`** (BtbN keeps the last build of each month for **two years**) with its release-branch asset `ffmpeg-n9.1-7-gb19b76de55-win64-gpl-9.1.zip`. `-PrintHash` / SHA-256 fail-closed flow unchanged — hash to be locked on the user's Windows machine. (gyan.dev was rejected: its builds ship no `libplacebo` — observed directly when Windows CI's Chocolatey/gyan FFmpeg reported `libplacebo: absent` — while BtbN's build scripts include `50-libplacebo.sh`.)
+2. **Release feature guard strict** — `build.rs` now hard-fails **release** builds (or `FILMSUTRA_STRICT_SIDECAR=1`) when a **real** sidecar is missing any required filter/encoder (`libplacebo` first). CI stub sidecars are detected via `-version` and skipped with a warning in debug builds; a release build with stubs fails loudly.
+3. **Phase 3 long-GOP seam test** — the 2-chunk acceptance test (Phase 3 below) uses a realistic **long-GOP H.264 fixture with B-frames** (`-g 240`, `-bf 3`, scenecut off → keyframes at 0/10.01/20.02 s, not all-intra) and verifies: (a) `-ss <keyframe_pts>` uses **microsecond-floor** formatting (`chunker::ss_arg`) so rounding never snaps past/backward to an earlier keyframe — zero duplicate/missing frames at seams, proven by comparing the stitched PTS grid against a single-pass reference encode; (b) stitched frame count within **±1** of the single-pass reference and final duration within **≤ 50 ms** of the master; (c) the single-command stitch (`concat` + `-map 1:a? -map 1:s?`) is tested **with and without** subtitle streams (MKV `-c:s copy` vs MP4 `+faststart`).
 
 ### Phase 3 — Chunked Resume & Auto-Cleanup Engine (Gate 3)
 
@@ -733,12 +738,13 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 - Final stitch — **single FFmpeg command** (concat demuxer + master audio/sub remux together, `-map 1:a? -map 1:s?`, no intermediate `final_video.mkv`) + ≤ 50 ms post-stitch verification + chunk purge.
 - Read-only source enforcement (source opened read-only; write attempt = hard error).
 
-**Acceptance criteria:**
-- [ ] 10-minute test movie → 2 chunks, both verified, stitched output duration within **≤ 50 ms** of source, frame count matches single-pass encode (no dropped B-frames).
+**Acceptance criteria (Gate 2 fix 3 folded in):**
+- [ ] Long-GOP H.264 test clip (**GOP 240, B-frames — not all-intra**) → 2 chunks at a keyframe boundary, both verified; microsecond-rounded `-ss` never snaps backward (zero duplicate/missing frames at the seam: stitched PTS grid == single-pass reference within half a frame); stitched frame count within **±1** of the single-pass reference; final duration within **≤ 50 ms** of the master.
+- [ ] Single-command stitch tested **with** subtitle streams (MKV, `-c:s copy`) **and without** (MP4, `+faststart`, moov before mdat).
 - [ ] Kill the app mid-chunk-2 → relaunch → "Resume from Chunk 2" → completes without redoing Chunk 1.
-- [ ] Pause After Current Chunk stops cleanly; Resume continues.
-- [ ] Temp source chunks purged immediately after verification (disk usage monitored).
-- [ ] Source file hash unchanged before/after (read-only guarantee proven).
+- [ ] Pause After Current Chunk stops cleanly; Resume continues (including a pause that lands between the last chunk and the stitch).
+- [ ] Temp chunks + `concat.txt` purged immediately after verification (`job_state.json` kept, marked complete).
+- [ ] Source file identity (len + mtime) unchanged before/after every job; a source modified after probe is a hard error before any chunk encodes (read-only guarantee proven).
 
 **Gate 3:** User approves resume + cleanup behavior. → Unlocks Phase 4.
 
