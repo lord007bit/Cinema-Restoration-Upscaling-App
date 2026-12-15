@@ -114,7 +114,7 @@ jobs:
           NOTICE=$(tail -c 1500 smoke.log | tr '\n' '~')
           echo "::notice title=smoke output tail::$NOTICE"
           exit $STATUS
-      - name: cargo run --bin chunk_smoke (Phase 3: 2-chunk seam + resume)
+      - name: "cargo run --bin chunk_smoke (Phase 3: 2-chunk seam + resume)"
         shell: bash
         run: |
           set +e
@@ -237,7 +237,7 @@ jobs:
           NOTICE=$(tail -c 1500 smoke.log | tr '\n' '~')
           echo "::notice title=smoke output tail::$NOTICE"
           exit $STATUS
-      - name: cargo run --bin chunk_smoke (Phase 3: 2-chunk seam + resume)
+      - name: "cargo run --bin chunk_smoke (Phase 3: 2-chunk seam + resume)"
         run: |
           set +e
           set -o pipefail
