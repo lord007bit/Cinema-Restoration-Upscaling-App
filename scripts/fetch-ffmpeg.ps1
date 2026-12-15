@@ -1,16 +1,16 @@
 # SPDX-FileCopyrightText: 2026 lord007bit
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# FilmSutra — pinned BtbN FFmpeg sidecar fetcher (PLAN §3.4).
+# FilmSutra - pinned BtbN FFmpeg sidecar fetcher (PLAN ?3.4).
 #
 # Downloads an EXACT BtbN win64-gpl build, verifies SHA-256 when a pin
 # is present, and stages ffmpeg.exe + ffprobe.exe as Tauri sidecars:
 #   src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe
 #   src-tauri/binaries/ffprobe-x86_64-pc-windows-msvc.exe
 #
-# PIN POLICY (Gate 2 review fix 1 — no rolling URLs):
+# PIN POLICY (Gate 2 review fix 1 - no rolling URLs):
 #   BtbN retention (their README): daily autobuilds are DELETED after 14 days
-#   and the floating "latest" release rewrites its assets in place — pinning
+#   and the floating "latest" release rewrites its assets in place - pinning
 #   either breaks builds within ~2 weeks. The LAST build of each month is
 #   kept for TWO YEARS, so we pin a monthly tag:
 #     release : autobuild-2026-11-30-12-45   (November 2026 monthly, kept to 2028-11)
@@ -22,7 +22,7 @@
 #     below, run -PrintHash, paste the hash.
 #   Why not gyan.dev: choco/gyan "essentials" (what Windows CI installs) has
 #   no libplacebo (observed in CI), and BtbN's build scripts are the ones that
-#   ship 50-libplacebo.sh — the strict release guard in build.rs requires it.
+#   ship 50-libplacebo.sh - the strict release guard in build.rs requires it.
 #
 # SHA-256 pinning: run once with -PrintHash to compute the hash of the pinned
 # asset, then paste it into $PinnedSha256 below (fail-closed on mismatch).
@@ -35,12 +35,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$ReleaseTag  = "autobuild-2026-11-30-12-45"   # monthly tag — kept 2 years (BtbN retention policy)
+$ReleaseTag  = "autobuild-2026-11-30-12-45"   # monthly tag - kept 2 years (BtbN retention policy)
 $AssetName   = "ffmpeg-n9.1-7-gb19b76de55-win64-gpl-9.1.zip"
 $BaseUrl     = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$ReleaseTag/$AssetName"
 
-# SHA-256 of $AssetName (GitHub release-asset digest, sha256:9eed0a1d…04a14;
-# equals -PrintHash output — set for the v1.0.0 release build).
+# SHA-256 of $AssetName (GitHub release-asset digest, sha256:9eed0a1d...04a14;
+# equals -PrintHash output - set for the v1.0.0 release build).
 $PinnedSha256 = "9eed0a1d7afe36f2ecb44c03104a545c62ef87cc017f7d862ea18bffe0204a14"
 
 $RepoRoot    = Split-Path -Parent $PSScriptRoot
@@ -67,7 +67,7 @@ if (-not (Test-Path $ZipPath)) {
     Write-Host "Downloading $AssetName ..." -ForegroundColor Cyan
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     # curl.exe (ships with Windows 10+/runners): resumable, retries, no IE
-    # engine — Invoke-WebRequest on a 200 MB asset is the fragile path.
+    # engine - Invoke-WebRequest on a 200 MB asset is the fragile path.
     & curl.exe -fsSL --retry 3 --retry-delay 2 --connect-timeout 30 `
         -o $ZipPath $BaseUrl
     if ($LASTEXITCODE -ne 0) {
@@ -89,10 +89,10 @@ if ($PrintHash) {
 }
 
 if ($PinnedSha256 -ne "" -and $ActualSha256 -ne $PinnedSha256.ToLower()) {
-    throw "SHA-256 MISMATCH — refusing to stage binaries. expected=$PinnedSha256 actual=$ActualSha256"
+    throw "SHA-256 MISMATCH - refusing to stage binaries. expected=$PinnedSha256 actual=$ActualSha256"
 }
 if ($PinnedSha256 -eq "") {
-    Write-Warning "No SHA-256 pin configured yet — run with -PrintHash and paste the value into `$PinnedSha256 (PLAN §3.4 fail-closed policy applies to release builds)."
+    Write-Warning "No SHA-256 pin configured yet - run with -PrintHash and paste the value into `$PinnedSha256 (PLAN ?3.4 fail-closed policy applies to release builds)."
 }
 
 Write-Host "Extracting ffmpeg.exe + ffprobe.exe ..." -ForegroundColor Cyan
@@ -115,7 +115,7 @@ Write-Host "Staged sidecars (Tauri externalBin):" -ForegroundColor Green
 & $FfmpegOut  -hide_banner -version | Select-Object -First 1
 & $FfprobeOut -hide_banner -version | Select-Object -First 1
 
-# PLAN §3.4 build-time feature check (mirrors src-tauri/build.rs).
+# PLAN ?3.4 build-time feature check (mirrors src-tauri/build.rs).
 $filters = & $FfmpegOut -hide_banner -filters 2>&1 | Out-String
 foreach ($f in @("libplacebo", "cas", "deblock", "hqdn3d", "bwdif")) {
     if ($filters -notmatch "\s$f\s") {

@@ -1,12 +1,12 @@
 # SPDX-FileCopyrightText: 2026 lord007bit
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# FilmSutra release packaging (Phase 6) — produces BOTH:
+# FilmSutra release packaging (Phase 6) - produces BOTH:
 #   1. per-user NSIS installer (no admin, no PATH pollution)
 #   2. self-contained portable ZIP (exe + pinned sidecar + shaders + licenses)
 #
 # Prerequisites (run once per release machine):
-#   1. Pin the sidecar (Gate-2 fix 1 — never a rolling URL):
+#   1. Pin the sidecar (Gate-2 fix 1 - never a rolling URL):
 #        powershell -File scripts/fetch-ffmpeg.ps1 -PrintHash
 #      paste the hash into $PinnedSha256, re-run WITHOUT -PrintHash.
 #   2. Node 22+ and the Rust MSVC toolchain.
@@ -30,20 +30,20 @@ Write-Host "== FilmSutra release build ==" -ForegroundColor Cyan
 # ---------------------------------------------------------- sidecar ----
 if (-not ((Test-Path $Sidecar) -and (Test-Path $Ffprobe))) {
     if ($SkipSidecarCheck) { throw "Sidecar missing and -SkipSidecarCheck given." }
-    Write-Host "Sidecar not staged — running scripts/fetch-ffmpeg.ps1 ..." -ForegroundColor Yellow
+    Write-Host "Sidecar not staged - running scripts/fetch-ffmpeg.ps1 ..." -ForegroundColor Yellow
     & (Join-Path $PSScriptRoot "fetch-ffmpeg.ps1")
 }
 if (-not $SkipSidecarCheck) {
     # Fail-closed for release builds: the pin must be configured (Fix 1/2).
     $fetchSrc = Get-Content -Raw (Join-Path $PSScriptRoot "fetch-ffmpeg.ps1")
     if ($fetchSrc -match '\$PinnedSha256\s*=\s*""') {
-        throw "No SHA-256 pin in scripts/fetch-ffmpeg.ps1 — run fetch-ffmpeg.ps1 -PrintHash and paste the value first (release builds must be pinned)."
+        throw "No SHA-256 pin in scripts/fetch-ffmpeg.ps1 - run fetch-ffmpeg.ps1 -PrintHash and paste the value first (release builds must be pinned)."
     }
     Write-Host "Sidecar SHA-256 pin present." -ForegroundColor Green
     # Strict feature check (Fix 2): libplacebo must exist in the sidecar.
     $filters = & $Sidecar -hide_banner -filters 2>&1 | Out-String
     if ($filters -notmatch "\slibplacebo\s") {
-        throw "Sidecar is missing libplacebo — refusing to package (release hard-fail, PLAN §3.4)."
+        throw "Sidecar is missing libplacebo - refusing to package (release hard-fail, PLAN ?3.4)."
     }
     Write-Host "libplacebo present in sidecar." -ForegroundColor Green
 }
@@ -56,7 +56,7 @@ try {
     npm run build
     if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
 
-    # bundle.targets = ["nsis"] in tauri.conf.json → per-user installer.
+    # bundle.targets = ["nsis"] in tauri.conf.json -> per-user installer.
     npx tauri build
     if ($LASTEXITCODE -ne 0) { throw "tauri build failed" }
 }
@@ -86,7 +86,7 @@ Copy-Item -Recurse (Join-Path $RepoRoot "src-tauri\resources\shaders") (Join-Pat
 Copy-Item (Join-Path $RepoRoot "LICENSE") $portableDir
 Copy-Item (Join-Path $RepoRoot "README.md") $portableDir
 
-# Presets are compiled into the exe (include_str!) — nothing else needed.
+# Presets are compiled into the exe (include_str!) - nothing else needed.
 $zip = Join-Path $portableRoot "FilmSutra-portable.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path $portableDir -DestinationPath $zip -CompressionLevel Optimal

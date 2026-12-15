@@ -41,7 +41,7 @@ jobs:
       - name: Fetch pinned FFmpeg sidecar (SHA-256 fail-closed)
         shell: pwsh
         run: |
-          $out = powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-ffmpeg.ps1 2>&1 |
+          $out = pwsh -NoProfile -File scripts/fetch-ffmpeg.ps1 2>&1 |
             ForEach-Object { "$_" }
           $out | ForEach-Object { Write-Host $_ }
           if ($LASTEXITCODE -ne 0) {
@@ -53,7 +53,7 @@ jobs:
 
       - name: Build NSIS installer + portable ZIP (pin + libplacebo guards)
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
+        run: pwsh -NoProfile -File scripts/build-installer.ps1
 
       - name: Publish artifacts to the GitHub Release
         shell: bash

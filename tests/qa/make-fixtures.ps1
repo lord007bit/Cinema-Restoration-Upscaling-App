@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 lord007bit
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# FilmSutra synthetic QA fixtures (Phase 6) — generates small sources in
+# FilmSutra synthetic QA fixtures (Phase 6) - generates small sources in
 # every shape the Smart-TV matrix needs, using the bundled/system FFmpeg.
 # These are for pipeline/TV smoke runs; the REAL acceptance runs use your
-# 2–3.5 h movies (see SMART-TV-QA.md).
+# 2-3.5 h movies (see SMART-TV-QA.md).
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File tests/qa/make-fixtures.ps1
@@ -43,7 +43,7 @@ function New-Fixture {
     }
     if ($Subs) { $args += @("-map", "$($Audio + 1):s", "-c:s", "srt") }
     $args += $out
-    Write-Host "→ $Name ($Size @ $Rate, audio=$Audio, subs=$Subs)" -ForegroundColor DarkGray
+    Write-Host "-> $Name ($Size @ $Rate, audio=$Audio, subs=$Subs)" -ForegroundColor DarkGray
     & $Ffmpeg @args
     if ($LASTEXITCODE -ne 0) { throw "fixture $Name failed" }
 }
@@ -57,5 +57,5 @@ New-Fixture "anamorphic_25"     "720x576"   "25"         "64/45" 1     $true
 
 Write-Host ""
 Write-Host "Fixtures written to $Out" -ForegroundColor Green
-Write-Host "Run each through FilmSutra (Import → Preview → Encode), then tick"
+Write-Host "Run each through FilmSutra (Import -> Preview -> Encode), then tick"
 Write-Host "the matching rows in tests/qa/SMART-TV-QA.md."
