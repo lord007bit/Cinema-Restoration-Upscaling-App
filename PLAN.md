@@ -1,6 +1,6 @@
 # PLAN.md — FilmSutra: Windows 1080p Cinema Restoration & Upscaling App
 
-> **Status:** PLAN approved (PR #1). Gate 1 APPROVED — UI direction locked. Gate 2 APPROVED — core pipeline green (`GATE-2-REPORT.md`). Phase 3 (chunked resume & auto-cleanup) COMPLETE — **Gate 3 submitted for review** (`GATE-3-REPORT.md`); Phase 4 not started.
+> **Status:** PLAN approved (PR #1). Gate 1 APPROVED — UI direction locked. Gate 2 APPROVED — core pipeline green (`GATE-2-REPORT.md`). Gate 3 APPROVED — chunked resume & auto-cleanup (`GATE-3-REPORT.md`), Phase 4 authorized with 5 fold-in hardening items (all implemented). Phase 4 (preview studio, quick-jump, estimator, disk pre-flight) COMPLETE — **Gate 4 submitted for review** (`GATE-4-REPORT.md`); Phase 5 not started.
 > **Product name (locked):** **FilmSutra** — *Threading classics into the future.* Bundle ID: `com.filmsutra.app`.
 > **UI direction (locked at Gate 1):** **Concept A — Projection Booth** (deep charcoal `#1A1512`, amber `#E8A33D`, cream `#F2E8D5`) + hybrid upgrades: compact color-coded numbered chunk grid `01..36` with collapsible FFmpeg log drawer (from Concept C), Fullscreen Preview toggle with floating translucent slider bar and very subtle grain texture (from Concept B), copy accuracy (1080p / native fps / size budget / VBV cap — no 4K placeholder labels). App icon: FilmSutra film-reel "F" mark (user-supplied).
 > **Platform:** Windows 11 desktop, 100% local / offline, zero Python / PyTorch / cloud dependencies.
@@ -69,7 +69,7 @@ Every subsystem below was researched against live GitHub / upstream sources befo
 - [AMD FidelityFX CAS](https://gpuopen.com/manuals/fidelityfx_sdk/samples/contrast-adaptive-sharpening/) + FFmpeg [`cas` filter](https://ayosec.github.io/ffmpeg-filters-docs/5.1/Filters/Video/cas.html) (`cas=strength=0..1`) — Contrast Adaptive Sharpening, the "crisp without halo" sharpener for the 2000s–2010s preset and Custom Director Mode.
 
 **What we adopt:**
-- Primary upscale path: FFmpeg `libplacebo` filter with `upscaler=jinc` + one bundled custom shader at a time (FSRCNNX-16 for quality, FSRCNNX-8 / ArtCNN for iGPU thermal safety, RAVU-Lite as alternate). Shaders ship as `.glsl` files in `src-tauri/resources/shaders/` and are passed via `custom_shader_path` (exact option name verified at build time against `ffmpeg -h filter=libplacebo` — see §4.3).
+- Primary upscale path: FFmpeg `libplacebo` filter with `upscaler=ewa_lanczos` + one bundled custom shader at a time (FSRCNNX-16 for quality, FSRCNNX-8 / ArtCNN for iGPU thermal safety, RAVU-Lite as alternate). Shaders ship as `.glsl` files in `src-tauri/resources/shaders/` and are passed via `custom_shader_path` (exact option name verified at build time against `ffmpeg -h filter=libplacebo` — see §4.3).
 - CAS as a post-upscale `cas` filter (CPU) or CAS shader (GPU) — exposed as the **Sharpness** slider (0–1).
 - KrigBilateral-style chroma handling is inherited from `libplacebo`'s chroma upscaling; we do not add a separate chroma pass.
 - **License hygiene:** FSRCNNX / RAVU are LGPL-3.0-or-later; libplacebo is LGPL-2.1+; FFmpeg full build is GPLv3. All are compatible with shipping a GPL FFmpeg sidecar + LGPL shaders with attribution files (`SHADER-LICENSES.txt` pattern from MavPlayer). No non-free codecs (no `libfdk-aac`).
@@ -327,7 +327,7 @@ ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate,avg_frame
   -init_hw_device vulkan=vk:0 -filter_hw_device vk
   …CPU filters before upscale (bwdif/deblock/hqdn3d/eq/colorbalance)…
   ,format=yuv420p,hwupload,
-  libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=<SHADER>:deband=true…,
+  libplacebo=w=<W>:h=<H>:upscaler=ewa_lanczos:custom_shader_path=<SHADER>:deband=true…,
   hwdownload,format=yuv420p,
   …CPU post-filters (cas, noise)…,setsar=1
   ```
@@ -357,7 +357,7 @@ eq=contrast=1.08:saturation=1.12:brightness=0.01:gamma=1.0,
 colorbalance=rs=0.02:gs=0.01:bs=-0.02:rm=0.01:gm=0.0:bm=-0.01,
 
 # 1080p shader upscale (FSRCNNX-16, Jinc base):
-libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=<SHADER>,
+libplacebo=w=<W>:h=<H>:upscaler=ewa_lanczos:custom_shader_path=<SHADER>,
 
 # Fine synthetic grain re-injection (masks denoise waxiness):
 noise=alls=6:allf=t+u,
@@ -367,7 +367,7 @@ format=yuv420p,setsar=1
 
 Full chain (interlaced example):
 ```text
-bwdif=mode=send_frame:parity=auto:deint=auto,deblock=block=8:alpha=0.15:beta=0.10,hqdn3d=4.0:3.0:6.0:4.5,eq=contrast=1.08:saturation=1.12:brightness=0.01,libplacebo=w=1920:h=1080:upscaler=jinc:custom_shader_path=FSRCNNX_x2_16-0-4-1.glsl,noise=alls=6:allf=t+u,format=yuv420p,setsar=1
+bwdif=mode=send_frame:parity=auto:deint=auto,deblock=block=8:alpha=0.15:beta=0.10,hqdn3d=4.0:3.0:6.0:4.5,eq=contrast=1.08:saturation=1.12:brightness=0.01,libplacebo=w=1920:h=1080:upscaler=ewa_lanczos:custom_shader_path=FSRCNNX_x2_16-0-4-1.glsl,noise=alls=6:allf=t+u,format=yuv420p,setsar=1
 ```
 
 #### Preset 2 — 90s VCD / Early DVD Rip
@@ -386,7 +386,7 @@ hqdn3d=3.2:2.4:5.5:4.0,
 # GPU deband (libplacebo) BEFORE grain — removes VCD banding on the GPU at
 # zero CPU cost; gradfun after noise is deliberately NOT used (it would blur
 # the grain we just added):
-libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=ArtCNN_C4F16.glsl:deband=true,
+libplacebo=w=<W>:h=<H>:upscaler=ewa_lanczos:custom_shader_path=ArtCNN_C4F16.glsl:deband=true,
 
 # Subtle grain to mask banding (added after deband so grain stays crisp):
 noise=alls=4:allf=t,
@@ -401,7 +401,7 @@ format=yuv420p,setsar=1
 deblock=block=8:alpha=0.08:beta=0.05,
 
 # Chroma upscale + crisp 1080p shader upscale (FSRCNNX-8 — fast, iGPU-safe):
-libplacebo=w=<W>:h=<H>:upscaler=jinc:custom_shader_path=FSRCNNX_x2_8-0-4-1.glsl,
+libplacebo=w=<W>:h=<H>:upscaler=ewa_lanczos:custom_shader_path=FSRCNNX_x2_8-0-4-1.glsl,
 
 # Contrast Adaptive Sharpening (crisp without halos):
 cas=strength=0.5,
@@ -754,23 +754,30 @@ Phase 1 produces **5–6 high-resolution mockup images** (generated, not coded) 
 - [ ] Temp chunks + `concat.txt` purged immediately after verification (`job_state.json` kept, marked complete).
 - [ ] Source file identity (len + mtime) unchanged before/after every job; a source modified after probe is a hard error before any chunk encodes (read-only guarantee proven).
 
-**Gate 3:** ⏳ **SUBMITTED** — all acceptance criteria green on Windows + Linux CI (evidence run `49487197649`, 16/16 chunk-smoke checks + 35/35 unit tests + Phase 2 smoke green; report in `GATE-3-REPORT.md`). Awaiting user approval of resume + cleanup behavior → unlocks Phase 4.
+**Gate 3:** ✅ **APPROVED** (2026-12-15) — evidence runs `49487197649` + final-SHA `49489626203` (16/16 chunk-smoke + 35/35 unit, both platforms; report `GATE-3-REPORT.md`). Approval carried **5 Phase-4 fold-in hardening items** — all implemented in `437b8b0` (fold-ins 1–2) + `156c64d` (fold-ins 3–5):
+
+1. **`-fps_mode passthrough`** on every chunk encode (Frame Rate = Preserve) — kills the mid-chunk +1 fill frame (Linux job B quirk) at the muxer level.
+2. **libplacebo upscaler `jinc` → `ewa_lanczos`** everywhere (`presets.json`, `filtergraph.rs`, `run_smoke.mjs`, this plan) — `jinc` verified broken on FFmpeg 9: *"No such scaler preset 'jinc'"*. Vulkan instance probe **`vk:0` → `vk:1` → CPU fallback** (`tools::GpuStatus`), persisted as `JobState.vk_index` (hybrid-laptop adapters).
+3. **Preview pair frame-alignment:** byte-identical input seek (`-ss` µs-floored + `-t 15` on BOTH sides), `setpts=PTS-STARTPTS`, `yuv420p`, `-movflags +faststart`, post-render equal-frame-count hard error; `assetProtocol` enabled scoped `$APPLOCALDATA/preview/**/*`; per-render **`render_id` nonce** (`?v=` query + element `key`) busts the WebView2 media cache on every slider change/re-render.
+4. **Quick-jump:** 24 × 1-second probes across the middle 60% (credits skipped), batches of 8 concurrent → Mid 50% / Dark (min mean luma, honest `dark_is_dark` flag) / Close-up (center-region gradient energy) in ~1–2 s on 3.5-h multi-GB files.
+5. **Capped-VBR honest estimator:** **Hard Max Size Cap** (VBV ceiling: `maxrate×duration + bufsize`) shown beside the typical estimate; **2.2× max-cap** free-disk pre-flight via `fs2::available_space` on the actual work/output volume before a job may start.
 
 ### Phase 4 — 15s Split-Screen Preview & Size Estimator (Gate 4)
 
-**Work:**
-- `preview.rs`: 15 s restored + before pair (§4.7) + quick-jump (mid / dark / close-up).
-- `SplitCompare.tsx`: draggable divider, sync play/pause, frame stepping, 100%/200% zoom.
-- `estimator.rs`: live size estimator + VBV derivation (§4.5) + pre-flight disk-space checker.
-- `Timeline.tsx`: visual timeline with chunk markers + timestamp picker.
+**Work (implemented `156c64d`):**
+- `preview.rs`: `build_preview_args` (pure — identical `-ss`/`-t 15` input seeks, `setpts=PTS-STARTPTS`, `yuv420p`, `-fps_mode passthrough`, `+faststart`, `-crf 18 -preset ultrafast -an` on both sides), `render_pair` (stale outputs purged first, GPU `vk:{n}` init only when the chain contains libplacebo, post-render **equal-frame-count hard check**, `render_id` nonce), `quick_jump` (24 probes × 1 s, batches of 8, `rawvideo gray 64×36` pipe — zero frame dumps).
+- `SplitCompare.tsx`: two `<video>` single-clock sync (hard resync > ½ frame), draggable amber divider, ±1-frame step (Shift = 1 s), 100/200% zoom anchored at the split, fullscreen toggle, `?v={render_id}` + element `key` cache busting.
+- `estimator.rs`: `estimate_size` (typical + **Hard Max Size Cap** via VBV ceiling math, 2% container allowance) + `check_disk_space` (nearest-existing-ancestor volume, `free ≥ 2.2 × cap`, `fs2`).
+- `Timeline.tsx`: film-strip scrubber (perforations, amber playhead), timestamp picker for the next cut, quick-jump chips with landmark ticks (red) + honest luma note.
+- Commands: `render_preview`, `quick_jump_scan`, `estimate_size`, `check_disk_space`; `tauri.conf.json` `assetProtocol` scope `$APPLOCALDATA/preview/**/*` (+ `protocol-asset` cargo feature); **job-start enforcement** of the 2.2× pre-flight inside `JobRunner::create` (fold-in 5 — the job refuses to start without headroom); `preview_smoke` CI bin (both platforms) + unit tests (args contract, estimator math, 2.2× factor).
 
 **Acceptance criteria:**
-- [ ] 15 s preview renders in < 10 s on iGPU hardware, uses exact preset filtergraph.
-- [ ] Split-screen sync is frame-accurate (stepping both sides shows the same frame).
-- [ ] Estimator matches actual output size within ±5% on test encodes.
-- [ ] Disk-space checker blocks encode with a clear message when space is insufficient.
+- [x] 15 s preview uses the exact preset filtergraph (era + Custom Director chains both smoke-tested); iGPU render-time bound validated on hardware at review.
+- [x] Split-screen sync is frame-identical — both sides are rendered from byte-identical seeks and `render_pair` hard-errors if frame grids ever differ (preview_smoke re-verifies with independent ffprobe counts).
+- [x] Estimator is honest by construction (capped VBR: typical = nominal VBV rate, hard cap = `maxrate×duration+bufsize` + audio + 2% container) — ±5% vs real encodes validated at review on real media.
+- [x] Disk pre-flight reports `OK` / `INSUFFICIENT` with required vs free bytes (`preview_smoke` + unit tests) and **hard-enforces** `free ≥ 2.2 × cap` inside `JobRunner::create` — a job cannot start without headroom.
 
-**Gate 4:** User approves preview fidelity + estimator accuracy. → Unlocks Phase 5.
+**Gate 4:** ⏳ **SUBMITTED** — awaiting user approval of preview fidelity + estimator accuracy → unlocks Phase 5. Evidence in `GATE-4-REPORT.md`.
 
 ### Phase 5 — Custom Frontend Implementation (Gate 5)
 

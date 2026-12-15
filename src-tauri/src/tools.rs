@@ -65,12 +65,21 @@ pub fn resolve_tool(name: &str) -> Result<PathBuf, String> {
     Ok(PathBuf::from(name))
 }
 
-/// `(libplacebo_present, vulkan_preflight_ok)` — the PLAN §4.3 pre-flight:
-/// libplacebo in `-filters` AND `-init_hw_device vulkan=vk:0` +
-/// `format=yuv420p,hwupload,hwdownload` roundtrip exits 0. Headless runners
-/// / machines without an ICD get `(true/false)` or `(false, false)` and
-/// callers take the documented CPU lanczos fallback (PLAN §7 row 13).
-pub fn gpu_path_status(ffmpeg: &Path) -> (bool, bool) {
+/// GPU availability: `libplacebo` in `-filters` AND a Vulkan instance that
+/// survives the `init_hw_device` + `format=yuv420p,hwupload,hwdownload`
+/// round-trip (PLAN §4.3 pre-flight). Headless runners / machines without an
+/// ICD report `device: None` and callers take the documented CPU lanczos
+/// fallback (PLAN §7 row 13).
+///
+/// Gate 4 fold-in 2: probe `vk:0` first, then `vk:1` — hybrid-laptop stacks
+/// often expose a headless adapter as instance 0 while the display GPU (the
+/// one that can actually run the shader chain) is instance 1.
+pub struct GpuStatus {
+    pub libplacebo: bool,
+    pub device: Option<u32>,
+}
+
+pub fn gpu_path_status(ffmpeg: &Path) -> GpuStatus {
     let has_libplacebo = capture(ffmpeg, &["-hide_banner", "-filters"])
         .map(|(out, _, _)| {
             out.lines()
@@ -78,36 +87,42 @@ pub fn gpu_path_status(ffmpeg: &Path) -> (bool, bool) {
         })
         .unwrap_or(false);
     if !has_libplacebo {
-        return (false, false);
+        return GpuStatus { libplacebo: false, device: None };
     }
-    let ok = Command::new(ffmpeg)
-        .args([
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-init_hw_device",
-            "vulkan=vk:0",
-            "-filter_hw_device",
-            "vk",
-            "-f",
-            "lavfi",
-            "-i",
-            "color=s=64x64:d=0.1",
-            "-vf",
-            "format=yuv420p,hwupload,hwdownload",
-            "-f",
-            "null",
-            "-",
-        ])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-    (true, ok)
+    for index in [0u32, 1u32] {
+        let device = format!("vulkan=vk:{index}");
+        let ok = Command::new(ffmpeg)
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-init_hw_device",
+                device.as_str(),
+                "-filter_hw_device",
+                "vk",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=s=64x64:d=0.1",
+                "-vf",
+                "format=yuv420p,hwupload,hwdownload",
+                "-f",
+                "null",
+                "-",
+            ])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if ok {
+            return GpuStatus { libplacebo: true, device: Some(index) };
+        }
+    }
+    GpuStatus { libplacebo: true, device: None }
 }
 
 /// GPU path usable? (see [`gpu_path_status`].)
 pub fn vulkan_available(ffmpeg: &Path) -> bool {
-    gpu_path_status(ffmpeg).1
+    gpu_path_status(ffmpeg).device.is_some()
 }
 
 /// Run a tool, capture stdout/stderr, return (stdout, stderr, success).

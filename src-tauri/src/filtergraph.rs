@@ -183,7 +183,7 @@ pub fn build_custom_filtergraph(s: &DirectorSliders, ctx: &BuildCtx) -> String {
         out.push("format=yuv420p".into());
         out.push("hwupload".into());
         out.push(format!(
-            "libplacebo=w={}:h={}:upscaler=jinc:custom_shader_path={}:deband=true",
+            "libplacebo=w={}:h={}:upscaler=ewa_lanczos:custom_shader_path={}:deband=true",
             ctx.width, ctx.target_height, ctx.shader
         ));
         out.push("hwdownload,format=yuv420p".into());

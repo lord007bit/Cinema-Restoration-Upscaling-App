@@ -111,7 +111,7 @@ function buildCustomChain(ctx) {
     out.push(
       "format=yuv420p",
       "hwupload",
-      `libplacebo=w=${ctx.width}:h=${ctx.targetHeight}:upscaler=jinc:custom_shader_path=${ctx.shader}:deband=true`,
+      `libplacebo=w=${ctx.width}:h=${ctx.targetHeight}:upscaler=ewa_lanczos:custom_shader_path=${ctx.shader}:deband=true`,
       "hwdownload,format=yuv420p",
     );
   } else {

@@ -142,6 +142,12 @@ pub struct JobState {
     pub threads: u32,
     pub x264_preset: String,
     pub use_gpu: bool,
+    /// Vulkan instance for `-init_hw_device vulkan=vk:{n}` — probed once at
+    /// create (Gate 4 fold-in 2: `vk:0` may be a headless adapter while the
+    /// display GPU is `vk:1`). `#[serde(default)]` keeps older
+    /// job_state.json files resumable (they resume on vk:0).
+    #[serde(default)]
+    pub vk_index: u32,
     pub target_chunk_s: f64,
     pub output_path: String,
     pub chunks: Vec<ChunkState>,
@@ -293,10 +299,41 @@ impl JobRunner {
             .collect();
 
         let output = output_path_for(&source, !probe.subtitles.is_empty());
+
+        // Gate 4 fold-in 5: hard pre-flight — the job may not start unless
+        // the work/output volume holds `2.2 ×` the Hard Max Size Cap (chunk
+        // staging peaks at ~2× the final size). Checked on the actual
+        // directories the job writes to, resolved to their existing
+        // ancestor (⇒ correct volume even before dirs are created).
+        let est = crate::estimator::estimate_size(&vbv, probe.duration_s, probe.total_audio_bps);
+        let mut volume_checks: Vec<PathBuf> = vec![cfg.work_dir.clone()];
+        if let Some(parent) = output.parent() {
+            volume_checks.push(parent.to_path_buf());
+        }
+        for dir in &volume_checks {
+            let disk = crate::estimator::check_disk_space(dir, est.max_cap_bytes)
+                .map_err(|e| format!("disk pre-flight: {e}"))?;
+            if !disk.ok {
+                return Err(format!(
+                    "insufficient disk space: {} bytes free on {}, need {} bytes (2.2 × {} byte hard cap) — free space before starting the job",
+                    disk.free_bytes, disk.path, disk.required_bytes, disk.max_cap_bytes
+                ));
+            }
+        }
+
         let job_id = format!(
             "job_{}",
             now_unix()
         );
+        // Fold-in 2: resolve the Vulkan instance ONCE per job (preflight
+        // round-trip per candidate index) and persist it for every chunk.
+        let vk_index = if use_gpu {
+            tools::gpu_path_status(&cfg.ffmpeg)
+                .device
+                .unwrap_or(0)
+        } else {
+            0
+        };
         let mut state = JobState {
             version: JOB_STATE_VERSION,
             job_id,
@@ -311,6 +348,7 @@ impl JobRunner {
             threads,
             x264_preset: x264_preset.to_string(),
             use_gpu,
+            vk_index,
             target_chunk_s: cfg.target_chunk_s,
             output_path: output.to_string_lossy().into_owned(),
             chunks,
@@ -501,8 +539,9 @@ impl JobRunner {
         let mut args: Vec<String> = vec!["-hide_banner".into(), "-y".into()];
         if self.state.use_gpu {
             // PLAN fix 3: explicit device handoff for the hwupload path.
+            // Fold-in 2: instance index resolved by preflight at create.
             args.push("-init_hw_device".into());
-            args.push("vulkan=vk:0".into());
+            args.push(format!("vulkan=vk:{}", self.state.vk_index));
             args.push("-filter_hw_device".into());
             args.push("vk".into());
         }
@@ -546,6 +585,12 @@ impl JobRunner {
         // fill frame per chunk (observed: 481 vs 480), which would pile up
         // across dozens of chunks. Preserving source PTS keeps native
         // cadence exactly (and stays faithful for VFR sources).
+        //
+        // Gate 4 fold-in 1: explicitly forbid ANY retiming on the mux side
+        // too — `-fps_mode passthrough` kills the MKV muxer's ms-grid CFR
+        // fill (+1 mid-chunk frame observed in Linux job B) at the source.
+        args.push("-fps_mode".into());
+        args.push("passthrough".into());
         args.push("-an".into());
         args.push("-f".into());
         args.push("matroska".into());
@@ -1149,6 +1194,7 @@ mod tests {
             threads: 0,
             x264_preset: "medium".into(),
             use_gpu: false,
+            vk_index: 0,
             target_chunk_s: 300.0,
             output_path: "/movies/x_RESTORED_1080p.mp4".into(),
             chunks: vec![ChunkState {
