@@ -540,8 +540,12 @@ impl JobRunner {
         ));
         args.push("-pix_fmt".into());
         args.push("yuv420p".into());
-        args.push("-r".into());
-        args.push(self.state.probe.r_frame_rate.clone());
+        // NO `-r`: forcing the native rate re-clocks the chunk through the
+        // fps filter, and MKV sources carry ms-rounded timestamps that sit
+        // slightly off the exact rate grid — the CFR pass then inserts a
+        // fill frame per chunk (observed: 481 vs 480), which would pile up
+        // across dozens of chunks. Preserving source PTS keeps native
+        // cadence exactly (and stays faithful for VFR sources).
         args.push("-an".into());
         args.push("-f".into());
         args.push("matroska".into());

@@ -543,6 +543,14 @@ Encoder flags (all encoders, capped VBR):
 
 #### Per-chunk encode (frame-accurate, from master — never via `-c copy` split)
 
+*Phase 3 refinements (Gate 3): non-final chunks read to `boundary − 1 ms`
+so the boundary keyframe belongs to exactly one chunk (the `-t <exact>`
+equality edge is build-dependent), and the encode does **not** pass `-r` —
+forcing the native rate through the fps filter re-clocks MKV sources whose
+ms-rounded PTS sit off the exact grid, inserting a fill frame per chunk.
+Source PTS are preserved instead (native cadence kept exactly; VFR stays
+faithful).
+
 ```powershell
 # Chunk i: input-seek (-ss before -i), decode, filter, encode, NO audio (video-only)
 #   setpts=PTS-STARTPTS appended so every chunk timeline starts at PTS=0
