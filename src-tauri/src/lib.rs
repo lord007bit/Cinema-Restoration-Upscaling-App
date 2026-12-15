@@ -36,11 +36,9 @@ pub fn run() {
                 use tauri::{Emitter, Manager};
                 let app = window.app_handle();
                 let running = {
-                    let slot = app
-                        .state::<commands::ActiveJob>()
-                        .0
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner());
+                    // Bind the State first — it must outlive the guard (E0716).
+                    let job_state = app.state::<commands::ActiveJob>();
+                    let slot = job_state.0.lock().unwrap_or_else(|e| e.into_inner());
                     slot.as_ref()
                         .map(|h| h.running.load(std::sync::atomic::Ordering::SeqCst))
                         .unwrap_or(false)
@@ -72,6 +70,7 @@ pub fn run() {
             commands::list_shaders,
             commands::exit_job,
             commands::exit_app,
+            commands::system_info,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FilmSutra");

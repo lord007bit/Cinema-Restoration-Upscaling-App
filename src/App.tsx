@@ -30,6 +30,7 @@ import {
   type QuickJump,
   type SizeEstimate,
 } from "./api/tauri";
+import AboutModal from "./components/AboutModal";
 import ClosePrompt from "./components/ClosePrompt";
 import DirectorSliders, { DEFAULT_SLIDERS } from "./components/DirectorSliders";
 import DoneScreen from "./components/DoneScreen";
@@ -138,6 +139,7 @@ export default function App() {
   const [finishedOutput, setFinishedOutput] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   // Phase 6 fold-in 2: close-while-encoding prompt.
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [closeAsk, setCloseAsk] = useState(false);
   const [closeWaiting, setCloseWaiting] = useState(false);
   const [closeBusy, setCloseBusy] = useState(false);
@@ -480,7 +482,14 @@ export default function App() {
             Threading classics into the future — 1080p native-fps restoration
           </p>
         </div>
-        <nav className="ml-auto flex items-center gap-1 text-[10px] tracking-widest uppercase">
+        <button
+          onClick={() => setAboutOpen(true)}
+          className="ml-auto rounded border px-3 py-1.5 text-[11px] tracking-widest uppercase"
+          style={{ borderColor: "var(--fs-border-strong)", color: "var(--fs-cream)" }}
+        >
+          ⓘ About
+        </button>
+        <nav className="flex items-center gap-1 text-[10px] tracking-widest uppercase">
           {(
             [
               ["import", "Import"],
@@ -900,6 +909,8 @@ export default function App() {
           onNext={onNextMovie}
         />
       )}
+
+      <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
 
       {closeAsk && (
         <ClosePrompt

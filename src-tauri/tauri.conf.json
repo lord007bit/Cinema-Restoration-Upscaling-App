@@ -40,6 +40,6 @@
       "icons/icon.ico"
     ],
     "externalBin": ["binaries/ffmpeg", "binaries/ffprobe"],
-    "resources": ["resources/presets.json", "resources/shaders"]
+    "resources": ["resources/presets.json", "resources/shaders", "resources/LICENSE"]
   }
 }

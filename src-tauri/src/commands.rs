@@ -771,6 +771,58 @@ pub fn reveal_output(path: String) -> Result<(), String> {
     }
 }
 
+// ==================================================== About (Phase 6) ===
+
+/// License texts compiled in (same pattern as `presets.json`) so the
+/// About dialog works offline no matter how resources are laid out.
+const LICENSE_TEXT: &str = include_str!("../../LICENSE");
+const SHADER_LICENSES_TEXT: &str = include_str!("../resources/shaders/SHADER-LICENSES.txt");
+
+/// About / System Info payload (Phase 6 fold-in 3).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SystemInfo {
+    pub app_version: String,
+    pub ffmpeg_path: String,
+    /// First line of `ffmpeg -version` (e.g. "ffmpeg version n9.1-…").
+    pub ffmpeg_version: String,
+    /// The `configuration:` line — the full build flags of the pinned sidecar.
+    pub ffmpeg_buildconf: String,
+    pub gpu_libplacebo: bool,
+    /// Vulkan device index probed at startup (None = CPU fallback).
+    pub gpu_device: Option<u32>,
+    pub license_text: String,
+    pub shader_license_text: String,
+}
+
+#[tauri::command]
+pub fn system_info() -> Result<SystemInfo, String> {
+    let ffmpeg = crate::tools::resolve_tool("ffmpeg")?;
+    let (out, _, ok) = tools::capture(&ffmpeg, &["-hide_banner", "-version"])?;
+    let mut version_line = "unavailable".to_string();
+    let mut buildconf = "unavailable".to_string();
+    if ok {
+        for line in out.lines() {
+            if line.starts_with("ffmpeg version") {
+                version_line = line.trim().to_string();
+            }
+            if line.trim_start().starts_with("configuration:") {
+                buildconf = line.trim().to_string();
+            }
+        }
+    }
+    let gpu = crate::tools::gpu_path_status(&ffmpeg);
+    Ok(SystemInfo {
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        ffmpeg_path: ffmpeg.display().to_string(),
+        ffmpeg_version: version_line,
+        ffmpeg_buildconf: buildconf,
+        gpu_libplacebo: gpu.libplacebo,
+        gpu_device: gpu.device,
+        license_text: LICENSE_TEXT.to_string(),
+        shader_license_text: SHADER_LICENSES_TEXT.to_string(),
+    })
+}
+
 /// Bundled GLSL shaders for the Custom Director shader picker.
 #[tauri::command]
 pub fn list_shaders(app: AppHandle) -> Result<Vec<String>, String> {
