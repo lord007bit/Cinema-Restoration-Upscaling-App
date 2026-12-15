@@ -323,8 +323,10 @@ fn main() {
     let a_pts = frame_pts(&ffprobe, &out_a);
     let (a_frames, a_dur) = (a_pts.len(), media_duration(&ffprobe, &out_a));
     let diag_a = format!(
-        "master={} ref={} chunk0={} chunk1={}",
+        "master={}({:.6},{:.6}) ref={} chunk0={} chunk1={}",
         master_pts.len(),
+        master_pts.first().copied().unwrap_or(-1.0),
+        master_pts.get(1).copied().unwrap_or(-1.0),
         ref_pts.len(),
         st.chunks.first().map(|c| c.frame_count).unwrap_or(0),
         st.chunks.get(1).map(|c| c.frame_count).unwrap_or(0),
@@ -402,8 +404,10 @@ fn main() {
     let b_pts = frame_pts(&ffprobe, &out_b);
     let (b_frames, b_dur) = (b_pts.len(), media_duration(&ffprobe, &out_b));
     let diag_b = format!(
-        "master={} ref={} chunk0={} chunk1={}",
+        "master={}({:.6},{:.6}) ref={} chunk0={} chunk1={}",
         master_pts.len(),
+        master_pts.first().copied().unwrap_or(-1.0),
+        master_pts.get(1).copied().unwrap_or(-1.0),
         ref_pts.len(),
         runner.state.chunks.first().map(|c| c.frame_count).unwrap_or(0),
         runner.state.chunks.get(1).map(|c| c.frame_count).unwrap_or(0),
@@ -575,10 +579,24 @@ fn frame_pts(ffprobe: &Path, file: &Path) -> Vec<f64> {
     if !ok {
         return vec![];
     }
+    let mut dropped = 0usize;
     let mut pts: Vec<f64> = out
         .lines()
-        .filter_map(|l| l.trim().parse::<f64>().ok())
+        .filter(|l| !l.trim().is_empty())
+        .filter_map(|l| match l.trim().parse::<f64>() {
+            Ok(v) => Some(v),
+            Err(_) => {
+                dropped += 1;
+                None
+            }
+        })
         .collect();
+    if dropped > 0 {
+        println!(
+            "WARNING: {dropped} frame pts_time line(s) unparseable in {} (ffprobe emitted N/A?)",
+            file.display()
+        );
+    }
     pts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     pts
 }
@@ -640,10 +658,25 @@ fn seam_report(
             .filter(|s| (**s - want).abs() <= half_frame)
             .count();
         if hits != 1 {
+            let near = stitched
+                .iter()
+                .enumerate()
+                .min_by(|a, b| {
+                    (a.1 - want)
+                        .abs()
+                        .partial_cmp(&(b.1 - want).abs())
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .map(|(i, _)| i)
+                .unwrap_or(0);
             return (
                 false,
                 format!(
-                    "seam frame master[{idx}] pts={want:.6}s appears {hits}× in stitched (need exactly 1) ({diag})"
+                    "seam frame master[{idx}] pts={want:.6}s appears {hits}× in stitched (need exactly 1); master[..]={} stitched near={}; first_master={:.6},{:.6} ({diag})",
+                    window_of(master, idx, 3),
+                    window_of(stitched, near, 3),
+                    master.first().copied().unwrap_or(-1.0),
+                    master.get(1).copied().unwrap_or(-1.0),
                 ),
             );
         }
