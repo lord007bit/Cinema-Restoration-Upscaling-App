@@ -56,9 +56,16 @@ try {
         }
         Write-Host "Sidecar SHA-256 pin present." -ForegroundColor Green
         # Strict feature check (Fix 2): libplacebo must exist in the sidecar.
+        # Mirrors src-tauri/build.rs: exact token match on the -filters list.
         $filters = & $Sidecar -hide_banner -filters 2>&1 | Out-String
-        if ($filters -notmatch "\slibplacebo\s") {
-            throw "Sidecar is missing libplacebo - refusing to package (release hard-fail, PLAN 3.4)."
+        $ffExit = $LASTEXITCODE
+        $tokens = @($filters -split '\s+' | Where-Object { $_ -ne '' })
+        $hasLp = $tokens -contains 'libplacebo'
+        Notice "ffmpeg -filters: exit=$ffExit tokens=$($tokens.Count) libplacebo=$hasLp"
+        if (-not $hasLp) {
+            $head = ($filters -replace '\s+', ' ').Trim()
+            if ($head.Length -gt 1200) { $head = $head.Substring(0, 1200) }
+            throw "Sidecar is missing libplacebo - refusing to package (release hard-fail, PLAN 3.4). ffmpeg -filters output: $head"
         }
         Write-Host "libplacebo present in sidecar." -ForegroundColor Green
     }
