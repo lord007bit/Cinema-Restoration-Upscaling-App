@@ -66,7 +66,14 @@ New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
 if (-not (Test-Path $ZipPath)) {
     Write-Host "Downloading $AssetName ..." -ForegroundColor Cyan
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -Uri $BaseUrl -OutFile $ZipPath -UseBasicParsing
+    # curl.exe (ships with Windows 10+/runners): resumable, retries, no IE
+    # engine — Invoke-WebRequest on a 200 MB asset is the fragile path.
+    & curl.exe -fsSL --retry 3 --retry-delay 2 --connect-timeout 30 `
+        -o $ZipPath $BaseUrl
+    if ($LASTEXITCODE -ne 0) {
+        if (Test-Path $ZipPath) { Remove-Item -Force $ZipPath }
+        throw "download failed (curl exit $LASTEXITCODE): $BaseUrl"
+    }
 } else {
     Write-Host "Using cached $ZipPath" -ForegroundColor DarkGray
 }

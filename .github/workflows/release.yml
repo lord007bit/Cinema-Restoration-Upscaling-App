@@ -40,7 +40,16 @@ jobs:
 
       - name: Fetch pinned FFmpeg sidecar (SHA-256 fail-closed)
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-ffmpeg.ps1
+        run: |
+          $out = powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-ffmpeg.ps1 2>&1 |
+            ForEach-Object { "$_" }
+          $out | ForEach-Object { Write-Host $_ }
+          if ($LASTEXITCODE -ne 0) {
+            $out | Select-Object -Last 12 | ForEach-Object {
+              Write-Host "::error title=fetch-ffmpeg::$_"
+            }
+            exit 1
+          }
 
       - name: Build NSIS installer + portable ZIP (pin + libplacebo guards)
         shell: pwsh
