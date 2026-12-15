@@ -1300,6 +1300,107 @@ fn absolute(p: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
+    /// Phase 6 fold-in 1: `job-event` payloads are FLAT — serde
+    /// `tag = "kind"` with struct variants puts every field at the top
+    /// level (no `event` wrapper) with snake_case keys. The React listener
+    /// reads exactly this shape; a rename or a nesting change would
+    /// silently desync the UI from the encoder, so this locks the contract.
+    #[test]
+    fn job_event_json_contract_is_flat() {
+        let keys_of = |v: &serde_json::Value| {
+            let mut k: Vec<String> = v
+                .as_object()
+                .expect("event must be a JSON object")
+                .keys()
+                .cloned()
+                .collect();
+            k.sort();
+            k
+        };
+
+        let progress = JobEvent::Progress {
+            job_id: "job_1".into(),
+            chunk_index: 2,
+            chunk_total: 36,
+            frame: 1234,
+            fps: 48.5,
+            out_time_s: 12.5,
+            chunk_duration_s: 300.0,
+            temp_bytes: 100,
+            free_bytes: 200,
+        };
+        let v = serde_json::to_value(&progress).unwrap();
+        assert_eq!(v["kind"], "progress");
+        assert!(v.get("event").is_none(), "no `event` wrapper — flat contract");
+        assert_eq!(
+            keys_of(&v),
+            [
+                "chunk_duration_s",
+                "chunk_index",
+                "chunk_total",
+                "fps",
+                "frame",
+                "free_bytes",
+                "job_id",
+                "kind",
+                "out_time_s",
+                "temp_bytes",
+            ]
+        );
+        assert_eq!(v["chunk_index"], 2);
+        assert_eq!(v["fps"], 48.5);
+
+        let chunks = JobEvent::Chunks {
+            job_id: "job_1".into(),
+            phase: JobPhase::Paused,
+            chunks: vec![minimal_state().chunks[0].clone()],
+            output_path: "/o.mp4".into(),
+            last_error: None,
+        };
+        let v = serde_json::to_value(&chunks).unwrap();
+        assert_eq!(v["kind"], "chunks");
+        assert_eq!(v["phase"], "paused", "JobPhase must serialize snake_case");
+        assert!(v["chunks"].is_array());
+        assert_eq!(v["output_path"], "/o.mp4");
+        assert!(v.get("event").is_none());
+        let row = &v["chunks"][0];
+        let mut row_keys: Vec<String> = row.as_object().unwrap().keys().cloned().collect();
+        row_keys.sort();
+        assert_eq!(
+            row_keys,
+            [
+                "attempts",
+                "duration_s",
+                "end_s",
+                "finished_at",
+                "frame_count",
+                "index",
+                "output",
+                "sha256",
+                "start_s",
+                "started_at",
+                "status",
+            ],
+            "ChunkState field names are part of the UI contract"
+        );
+        assert_eq!(row["status"], "pending", "ChunkStatus snake_case");
+
+        let log = JobEvent::Log { job_id: "job_1".into(), line: "frame=1 fps=2".into() };
+        let v = serde_json::to_value(&log).unwrap();
+        assert_eq!(keys_of(&v), ["job_id", "kind", "line"]);
+
+        let fin = JobEvent::Finished {
+            job_id: "job_1".into(),
+            outcome: "complete".into(),
+            output_path: "/o.mp4".into(),
+            error: None,
+        };
+        let v = serde_json::to_value(&fin).unwrap();
+        assert_eq!(v["kind"], "finished");
+        assert_eq!(v["outcome"], "complete");
+        assert!(v.get("event").is_none());
+    }
+
     #[test]
     fn state_roundtrip_is_atomic_and_discards_torn_tmp() {
         let dir = std::env::temp_dir().join(format!("filmsutra_state_test_{}", std::process::id()));

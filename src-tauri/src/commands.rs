@@ -136,16 +136,7 @@ pub fn render_preview(
     // never drift from the rendered path (Gate 5 fold-in 2).
     // Bundled shaders (production resource dir) with the repo-relative
     // path as the dev/CI fallback — same rule as the smoke binaries.
-    let shaders_dir = app
-        .path()
-        .resource_dir()
-        .ok()
-        .map(|d| d.join("shaders"))
-        .filter(|d| d.is_dir())
-        .or_else(|| {
-            let p = PathBuf::from("src-tauri/resources/shaders");
-            p.is_dir().then_some(p)
-        });
+    let shaders_dir = Some(resolve_shaders_dir(&app));
 
     preview::render_pair(&preview::PreviewRequest {
         source: &src,
@@ -325,6 +316,34 @@ fn build_chain(
     }
 }
 
+/// Locate the bundled shaders folder across every layout we ship:
+/// portable (`<exe>/shaders` or `<exe>/resources/shaders`), NSIS
+/// (`<install>/resources/shaders`), dev from repo root or `src-tauri/`
+/// (Phase 6 fold-in 3/4 — was resource_dir/shaders only, which never
+/// matches the bundle entry `resources/shaders`).
+fn resolve_shaders_dir(app: &AppHandle) -> PathBuf {
+    let res = app.path().resource_dir().ok();
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(r) = &res {
+        candidates.push(r.join("shaders"));
+        candidates.push(r.join("resources").join("shaders"));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("shaders"));
+            candidates.push(dir.join("resources").join("shaders"));
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("src-tauri").join("resources").join("shaders"));
+        candidates.push(cwd.join("resources").join("shaders"));
+    }
+    candidates
+        .into_iter()
+        .find(|d| d.join("FSRCNNX_x2_16-0-4-1.glsl").is_file())
+        .unwrap_or_else(|| PathBuf::from("src-tauri/resources/shaders"))
+}
+
 fn event_hook(app: &AppHandle) -> job::JobHook {
     let app = app.clone();
     Arc::new(move |ev: JobEvent| {
@@ -352,7 +371,11 @@ fn spawn_runner(app: &AppHandle, active: &ActiveJob, mut runner: JobRunner) -> J
     let output_path = handle.output_path.clone();
     *active.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
     std::thread::spawn(move || {
+        // Phase 6 fold-in 2: keep the machine awake for the whole job
+        // (display may sleep), reset on EVERY terminal path below.
+        crate::power::keep_awake(true);
         let result = runner.run();
+        crate::power::keep_awake(false);
         runner.emit_chunks();
         h.running.store(false, Ordering::SeqCst);
         if let Ok(mut slot) = active.0.lock() {
@@ -371,6 +394,64 @@ fn spawn_runner(app: &AppHandle, active: &ActiveJob, mut runner: JobRunner) -> J
         );
     });
     returned
+}
+
+/// Close-request companion (Phase 6 fold-in 2).
+///
+/// * `mode = "pause"` — set the pause flag only; the runner honors it at
+///   the next chunk boundary and the frontend exits on `Finished`.
+/// * `mode = "cancel"` — kill the child NOW, wait for the runner thread
+///   to finish its own state save (so `finalize_cancel` is the last
+///   writer), purge temp chunks, and mark the job cancelled.
+#[tauri::command]
+pub fn exit_job(active: State<'_, ActiveJob>, mode: String) -> Result<(), String> {
+    let handle = {
+        let slot = active.0.lock().unwrap_or_else(|e| e.into_inner());
+        slot.clone()
+    };
+    let Some(h) = handle else {
+        return Ok(()); // nothing in flight — plain close is fine
+    };
+    if mode == "cancel" {
+        h.pause.store(true, Ordering::SeqCst);
+        if let Ok(g) = h.child_pid.lock() {
+            if let Some(pid) = *g {
+                kill_pid(pid);
+            }
+        }
+        for _ in 0..50 {
+            if !h.running.load(Ordering::SeqCst) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        finalize_cancel(&h.work_dir)?;
+    } else {
+        // "Pause after chunk" — the runner thread resets keep-awake when
+        // run() returns; nothing else to do here.
+        h.pause.store(true, Ordering::SeqCst);
+    }
+    Ok(())
+}
+
+/// Final exit path: guarantee no ffmpeg child outlives the app
+/// (Phase 6 fold-in 2), then leave regardless of the close prompt.
+#[tauri::command]
+pub fn exit_app(app: AppHandle, active: State<'_, ActiveJob>) {
+    {
+        let slot = active.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(h) = slot.as_ref() {
+            if h.running.load(Ordering::SeqCst) {
+                h.pause.store(true, Ordering::SeqCst);
+                if let Ok(g) = h.child_pid.lock() {
+                    if let Some(pid) = *g {
+                        kill_pid(pid);
+                    }
+                }
+            }
+        }
+    }
+    app.exit(0);
 }
 
 fn kill_pid(pid: u32) {
@@ -483,14 +564,7 @@ pub async fn start_job(
         ffmpeg,
         ffprobe,
         work_dir: work_dir.clone(),
-        shaders_dir: Some(
-            app.path()
-                .resource_dir()
-                .map(|d| d.join("shaders"))
-                .ok()
-                .filter(|d| d.is_dir())
-                .unwrap_or_else(|| PathBuf::from("src-tauri/resources/shaders")),
-        ),
+        shaders_dir: Some(resolve_shaders_dir(&app)),
         target_chunk_s: 300.0,
         priority,
     };
@@ -553,14 +627,7 @@ pub async fn resume_job(
         ffmpeg,
         ffprobe,
         work_dir: dir.clone(),
-        shaders_dir: Some(
-            app.path()
-                .resource_dir()
-                .map(|d| d.join("shaders"))
-                .ok()
-                .filter(|d| d.is_dir())
-                .unwrap_or_else(|| PathBuf::from("src-tauri/resources/shaders")),
-        ),
+        shaders_dir: Some(resolve_shaders_dir(&app)),
         target_chunk_s: state.target_chunk_s,
         priority: state.priority,
     };
@@ -709,16 +776,62 @@ pub fn reveal_output(path: String) -> Result<(), String> {
     }
 }
 
+// ==================================================== About (Phase 6) ===
+
+/// License texts compiled in (same pattern as `presets.json`) so the
+/// About dialog works offline no matter how resources are laid out.
+const LICENSE_TEXT: &str = include_str!("../../LICENSE");
+const SHADER_LICENSES_TEXT: &str = include_str!("../resources/shaders/SHADER-LICENSES.txt");
+
+/// About / System Info payload (Phase 6 fold-in 3).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SystemInfo {
+    pub app_version: String,
+    pub ffmpeg_path: String,
+    /// First line of `ffmpeg -version` (e.g. "ffmpeg version n9.1-…").
+    pub ffmpeg_version: String,
+    /// The `configuration:` line — the full build flags of the pinned sidecar.
+    pub ffmpeg_buildconf: String,
+    pub gpu_libplacebo: bool,
+    /// Vulkan device index probed at startup (None = CPU fallback).
+    pub gpu_device: Option<u32>,
+    pub license_text: String,
+    pub shader_license_text: String,
+}
+
+#[tauri::command]
+pub fn system_info() -> Result<SystemInfo, String> {
+    let ffmpeg = crate::tools::resolve_tool("ffmpeg")?;
+    let (out, _, ok) = crate::tools::capture(&ffmpeg, &["-hide_banner", "-version"])?;
+    let mut version_line = "unavailable".to_string();
+    let mut buildconf = "unavailable".to_string();
+    if ok {
+        for line in out.lines() {
+            if line.starts_with("ffmpeg version") {
+                version_line = line.trim().to_string();
+            }
+            if line.trim_start().starts_with("configuration:") {
+                buildconf = line.trim().to_string();
+            }
+        }
+    }
+    let gpu = crate::tools::gpu_path_status(&ffmpeg);
+    Ok(SystemInfo {
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        ffmpeg_path: ffmpeg.display().to_string(),
+        ffmpeg_version: version_line,
+        ffmpeg_buildconf: buildconf,
+        gpu_libplacebo: gpu.libplacebo,
+        gpu_device: gpu.device,
+        license_text: LICENSE_TEXT.to_string(),
+        shader_license_text: SHADER_LICENSES_TEXT.to_string(),
+    })
+}
+
 /// Bundled GLSL shaders for the Custom Director shader picker.
 #[tauri::command]
 pub fn list_shaders(app: AppHandle) -> Result<Vec<String>, String> {
-    let dir = app
-        .path()
-        .resource_dir()
-        .map(|d| d.join("shaders"))
-        .ok()
-        .filter(|d| d.is_dir())
-        .unwrap_or_else(|| PathBuf::from("src-tauri/resources/shaders"));
+    let dir = resolve_shaders_dir(&app);
     let mut out = Vec::new();
     if let Ok(rd) = fs::read_dir(&dir) {
         for e in rd.flatten() {

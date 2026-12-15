@@ -155,6 +155,27 @@ jobs:
           echo "::notice title=preview-smoke output tail::$NOTICE"
           exit $STATUS
 
+      - name: "cargo run --bin qa_smoke (Phase 6: multi-aspect/fps QA matrix)"
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          export CARGO_TERM_COLOR=never
+          export FILMSUTRA_FFMPEG="$(command -v ffmpeg.exe || command -v ffmpeg || true)"
+          export FILMSUTRA_FFPROBE="$(command -v ffprobe.exe || command -v ffprobe || true)"
+          echo "ffmpeg=$FILMSUTRA_FFMPEG ffprobe=$FILMSUTRA_FFPROBE"
+          STATUS=0
+          cargo run --manifest-path src-tauri/Cargo.toml --bin qa_smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee qa-smoke.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "\[FAIL\]|error|panicked" qa-smoke.log | head -16 | while IFS= read -r line; do
+              echo "::error title=qa_smoke (windows)::$line"
+            done
+            awk '/panicked/{{p=1; print "::error title=panic payload::" $0; next}} p{{print "::error title=panic payload::" $0; p=0}}' qa-smoke.log | head -6
+          fi
+          NOTICE=$(tail -c 1500 qa-smoke.log | tr '\n' '~')
+          echo "::notice title=qa_smoke output tail::$NOTICE"
+          exit $STATUS
+
   linux:
     name: Linux (compile + unit + smoke)
     runs-on: ubuntu-latest
@@ -294,4 +315,24 @@ jobs:
           fi
           NOTICE=$(tail -c 1500 preview-smoke.log | tr '\n' '~')
           echo "::notice title=preview-smoke output tail::$NOTICE"
+          exit $STATUS
+      - name: "cargo run --bin qa_smoke (Phase 6: multi-aspect/fps QA matrix)"
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          export CARGO_TERM_COLOR=never
+          export FILMSUTRA_FFMPEG="$(command -v ffmpeg.exe || command -v ffmpeg || true)"
+          export FILMSUTRA_FFPROBE="$(command -v ffprobe.exe || command -v ffprobe || true)"
+          echo "ffmpeg=$FILMSUTRA_FFMPEG ffprobe=$FILMSUTRA_FFPROBE"
+          STATUS=0
+          cargo run --manifest-path src-tauri/Cargo.toml --bin qa_smoke 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | tee qa-smoke.log || STATUS=$?
+          if [ "$STATUS" != "0" ]; then
+            grep -E "\[FAIL\]|error|panicked" qa-smoke.log | head -16 | while IFS= read -r line; do
+              echo "::error title=qa_smoke (linux)::$line"
+            done
+            awk '/panicked/{{p=1; print "::error title=panic payload::" $0; next}} p{{print "::error title=panic payload::" $0; p=0}}' qa-smoke.log | head -6
+          fi
+          NOTICE=$(tail -c 1500 qa-smoke.log | tr '\n' '~')
+          echo "::notice title=qa_smoke output tail::$NOTICE"
           exit $STATUS

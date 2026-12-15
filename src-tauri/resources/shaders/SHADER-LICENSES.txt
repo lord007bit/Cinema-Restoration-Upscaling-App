@@ -1,18 +1,19 @@
-Licenses of the shaders bundled with MavPlayer (third_party/shaders)
-=====================================================================
+Licenses of the shaders bundled with FilmSutra (src-tauri/resources/shaders)
+============================================================================
 
-MavPlayer is GPL-3.0-or-later. It includes the GPU shaders listed in
-README.md, under the MIT License and the GNU LGPL 3.0 or later, both
-compatible with the GPL-3.0. Their texts follow. Each shader file also
-keeps its original copyright header.
+FilmSutra is GPL-3.0-or-later (see the LICENSE file shipped alongside this
+app and in the repository root). The bundled GLSL shaders are MIT or
+LGPL-3.0-or-later — all compatible with shipping a GPL FFmpeg sidecar and
+LGPL libplacebo. Each shader file keeps its original copyright header;
+the texts follow. Attributions also appear in the app's About dialog.
 
 -----------------------------------------------------------------------
-Anime4K (anime4k/)
+ArtCNN — ArtCNN_C4F16.glsl
 -----------------------------------------------------------------------
 
 MIT License
 
-Copyright (c) 2019 bloc97
+Copyright (c) 2024 Joao Chrisostomo, Kacper Michajlow
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -32,37 +33,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
------------------------------------------------------------------------
-ArtCNN (artcnn/)
------------------------------------------------------------------------
-
-MIT License
-
-Copyright (c) 2024 João Chrisóstomo
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Upstream: https://github.com/Artoriuz/ArtCNN
 
 -----------------------------------------------------------------------
-AMD FidelityFX Super Resolution 1.0 (amd/FSR.glsl, mpv port by agyild)
+CAS — CAS.glsl (FidelityFX Contrast Adaptive Sharpening 1.2)
 -----------------------------------------------------------------------
 
-Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+Copyright (c) 2017-2019 Advanced Micro Devices, Inc. All rights reserved.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -79,56 +56,37 @@ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Upstream: AMD GPUOpen FidelityFX CAS, mpv-port.
 
 -----------------------------------------------------------------------
-AMD FidelityFX Contrast Adaptive Sharpening (amd/CAS.glsl, mpv port by agyild)
+FSRCNNX — FSRCNNX_x2_8-0-4-1.glsl, FSRCNNX_x2_16-0-4-1.glsl
 -----------------------------------------------------------------------
 
-Copyright (c) 2017-2019 Advanced Micro Devices, Inc. All rights reserved.
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
-files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
-modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
-Software is furnished to do so, subject to the following conditions:
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
-Software.
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
-WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE AUTHORS OR
-COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
-ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+Copyright (C) 2017-2021 igv
+
+GNU Lesser General Public License v3.0 or later (LGPL-3.0+). The full
+license text is at the end of this file. Upstream:
+https://github.com/igv/FSRCNN-TensorFlow
 
 -----------------------------------------------------------------------
-NVIDIA Image Scaling (nvidia/NVScaler.glsl, mpv port by agyild)
+RAVU-Lite — RAVU-Lite.glsl (ravu-lite-ar-r4)
 -----------------------------------------------------------------------
 
-The MIT License(MIT)
-
-Copyright(c) 2022 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files(the "Software"), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and / or sell copies of
-the Software, and to permit persons to whom the Software is furnished to do so,
-subject to the following conditions :
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR
-COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
-IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
-CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+GNU Lesser General Public License v3.0 or later (LGPL-3.0+). The full
+license text is at the end of this file. Upstream:
+https://github.com/bjin/mpv-prescalers
 
 -----------------------------------------------------------------------
-GNU Lesser General Public License 3.0: FSRCNNX (fsrcnnx/, Copyright (C)
-2017-2021 igv), RAVU (ravu/, bjin) and KrigBilateral (igv/, Shiandow),
-each "version 3.0 of the License, or (at your option) any later version".
-The LGPL-3.0 adds to the GNU GPL 3.0, whose text is MavPlayer's LICENSE.
+Runtime components linked into the FFmpeg sidecar (not bundled as source)
 -----------------------------------------------------------------------
+
+- libplacebo (the filter that executes these shaders): LGPL-2.1+,
+  https://github.com/haasn/libplacebo
+- FFmpeg (pinned BtbN GPL build, scripts/fetch-ffmpeg.ps1): GPL-3.0-or-later,
+  configuration printed by the About dialog and `ffmpeg -version`.
 
                    GNU LESSER GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
