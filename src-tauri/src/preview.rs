@@ -188,12 +188,10 @@ pub fn render_pair(req: &PreviewRequest<'_>) -> Result<PreviewPair, String> {
             .output()
             .map_err(|e| format!("preview {label}: failed to spawn ffmpeg: {e}"))?;
         if !res.status.success() {
-            let all: Vec<&str> = String::from_utf8_lossy(&res.stderr).lines().collect();
-            let tail = all
-                .iter()
+            let tail = String::from_utf8_lossy(&res.stderr)
+                .lines()
                 .rev()
                 .take(8)
-                .copied()
                 .collect::<Vec<_>>()
                 .join(" | ");
             return Err(format!("preview {label} encode failed: {tail}"));
