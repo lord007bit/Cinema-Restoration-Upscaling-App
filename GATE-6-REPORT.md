@@ -45,10 +45,12 @@ All cases run the **real** `JobRunner` (plan → chunk encode → per-chunk veri
 | `971d116` | E0433 fix | ❌ contract test self-caught missing `finished_at` key → fixed |
 | `eddf2e2` | contract-test key fix | ✅ **Linux** (all steps incl. `qa_smoke`) ❌ Windows: `SetThreadExecutionState` not in `Threading` → `System::Power` |
 | `222b4f8` | Power module + `Win32_System_Power` feature | ✅ Linux ❌ Windows: type is `EXECUTION_STATE` in windows 0.58 → fixed |
-| `7195150` | `EXECUTION_STATE` rename | *(run cited below)* |
+| `7195150` | `EXECUTION_STATE` rename | ✅ compile + all smokes; ❌ `qa_smoke` step only — diagnosed: step lacked `shell: bash` (Windows ran it under pwsh, died at `set +e`) **and** case names contained `:` (illegal in Windows paths) → both fixed |
+| `7e1b011` | `shell: bash` + colon-free case names (`4x3_SD_23976`, `cinema239_24fps`) | ✅ **Linux + Windows both green** — full suite incl. `qa_smoke` matrix |
 
 - Frontend: `npm run build` green throughout (final ~291 kB / 86 kB gzip).
 - Unit suite: 44 tests (43 + the new contract test) — the contract test caught two of its own expectation typos during the loop, which is exactly the silent-desync protection it exists for.
+- **Final green run: `7e1b011` — Linux ✓ + Windows ✓ (compile, 44 unit tests, smoke, chunk_smoke, preview_smoke, qa_smoke).**
 
 ---
 
