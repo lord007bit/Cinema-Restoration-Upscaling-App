@@ -1,5 +1,6 @@
 [package]
 name = "filmsutra"
+default-run = "filmsutra"
 version = "0.1.0"
 description = "FilmSutra — classic film restoration & 1080p upscaling for Smart TVs"
 authors = ["FilmSutra"]
