@@ -55,12 +55,17 @@ jobs:
               $rel = gh api "repos/FFmpeg-Builds/ffmpeg-builds/releases/tags/$tag" | ConvertFrom-Json
               $asset = $rel.assets | Where-Object { $_.name -match '-win64-gpl-' -and $_.name -notmatch 'shared' } | Select-Object -First 1
               if (-not $asset) {
-                Write-Output "::notice title=probe::$tag : no win64-gpl asset"
+                Write-Output "::notice title=probe::$tag :: no win64-gpl asset"
                 continue
               }
+              Write-Output "::notice title=probe::$tag :: asset $($asset.name)"
               $zip = Join-Path $work "$tag.zip"
-              & curl.exe -fsSL --retry 2 -o $zip $asset.url
-              if ($LASTEXITCODE -ne 0) { throw "download failed (curl $LASTEXITCODE)" }
+              # browser_download_url serves the bytes directly (api asset URL
+              # needs an Accept header and would hand back JSON).
+              & curl.exe -fsSL --retry 2 -o $zip $asset.browser_download_url
+              if ($LASTEXITCODE -ne 0) { throw "download failed (curl exit $LASTEXITCODE)" }
+              $zipLen = (Get-Item $zip).Length
+              Write-Output "::notice title=probe::$tag :: downloaded $([math]::Round($zipLen/1MB)) MB"
 
               $dest = Join-Path $work $tag
               if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
@@ -73,17 +78,20 @@ jobs:
               $missing = @($required | Where-Object { $filters -notcontains $_ })
               $missingEnc = @($encoders | Where-Object { $enc -notcontains $_ })
               $allPass = ($missing.Count -eq 0) -and ($missingEnc.Count -eq 0)
-              $digest = ($asset.digest -replace '^sha256:', '')
+              $digest = ("$($asset.digest)" -replace '^sha256:', '')
 
               if ($allPass) {
-                Write-Output "::notice title=probe::ALLPASS $tag | $($asset.name) | sha256=$digest"
+                Write-Output "::notice title=probe::ALLPASS $tag :: $($asset.name) :: sha256=$digest"
               } else {
-                Write-Output "::notice title=probe::FAIL $tag | missing filters: $($missing -join ',') | missing encoders: $($missingEnc -join ',')"
+                Write-Output "::notice title=probe::FAIL $tag :: missing filters: [$($missing -join ',')] missing encoders: [$($missingEnc -join ',')] filterTokens=$($filters.Count)"
               }
               Remove-Item -Force $zip -ErrorAction SilentlyContinue
               Remove-Item -Recurse -Force $dest -ErrorAction SilentlyContinue
             } catch {
-              Write-Output "::error title=probe::$tag : $($_.Exception.Message)"
+              # Annotations truncate at newlines - collapse to one line.
+              $msg = (($_ | Out-String) -replace '\s+', ' ').Trim()
+              if ($msg.Length -gt 400) { $msg = $msg.Substring(0, 400) }
+              Write-Output "::error title=probe::$tag :: $msg"
             }
           }
           Write-Output '::notice title=probe::scan complete'
