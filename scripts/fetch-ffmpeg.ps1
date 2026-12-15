@@ -108,11 +108,17 @@ $ExtractDir = Join-Path $CacheDir "extract"
 if (Test-Path $ExtractDir) { Remove-Item -Recurse -Force $ExtractDir }
 Expand-Archive -Path $ZipPath -DestinationPath $ExtractDir -Force
 
-# Archive layout: <root>/bin/ffmpeg.exe, <root>/bin/ffprobe.exe
-$FfmpegSrc  = Get-ChildItem -Recurse -Filter "ffmpeg.exe"  | Select-Object -First 1
-$FfprobeSrc = Get-ChildItem -Recurse -Filter "ffprobe.exe" | Select-Object -First 1
+# Archive layout: <root>/bin/ffmpeg.exe, <root>/bin/ffprobe.exe.
+# -Path is MANDATORY: without it Get-ChildItem recurses from the process cwd
+# (the repo root in CI) and silently picks node_modules/@ffmpeg-installer's
+# ancient ffmpeg.exe instead of the extracted sidecar.
+$FfmpegSrc  = Get-ChildItem -Recurse -Path $ExtractDir -Filter "ffmpeg.exe"  | Select-Object -First 1
+$FfprobeSrc = Get-ChildItem -Recurse -Path $ExtractDir -Filter "ffprobe.exe" | Select-Object -First 1
 if (-not $FfmpegSrc -or -not $FfprobeSrc) {
     throw "ffmpeg.exe/ffprobe.exe not found inside the archive"
+}
+if ($FfmpegSrc.FullName -notlike "$ExtractDir*") {
+    throw "extracted ffmpeg.exe resolved outside the extract dir: $($FfmpegSrc.FullName)"
 }
 
 Copy-Item $FfmpegSrc.FullName  $FfmpegOut  -Force
