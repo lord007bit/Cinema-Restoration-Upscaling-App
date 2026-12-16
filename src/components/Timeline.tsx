@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /* Source timeline with quick-jump landmarks (PLAN §4.7 + Gate 4 fold-in 4).
  *
  * Film-strip styling (perforations top/bottom, amber playhead). Click or

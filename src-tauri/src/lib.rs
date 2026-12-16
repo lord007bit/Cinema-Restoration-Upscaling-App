@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! FilmSutra core library (PLAN §3).
 //!
 //! Modules implement Phases 2–4 of the roadmap: probe → filtergraph →

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Preview Studio backend (PLAN §4.7) — Phase 4.
 //!
 //! * `render_pair` — frame-aligned before/after 15 s clips with strictly

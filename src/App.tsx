@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -926,7 +929,7 @@ export default function App() {
         className="mt-auto flex justify-between border-t pt-3 text-[11px]"
         style={{ borderColor: "var(--fs-border)", color: "var(--fs-muted)" }}
       >
-        <span>FilmSutra v0.1.0 · com.filmsutra.app · 100% offline</span>
+        <span>FilmSutra v1.0.0 · com.filmsutra.app · 100% offline</span>
         <span>PLAN §4 · Phase 5 · Gate 5 review pending</span>
       </footer>
     </div>

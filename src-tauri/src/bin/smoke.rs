@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Phase 2 CLI smoke test (PLAN §6): encode a 30-second synthetic clip
 //! through all 3 Era Presets + Custom Director Mode and verify the output
 //! spec — 1920×1080-class target, `yuv420p`, native fps preserved, zero

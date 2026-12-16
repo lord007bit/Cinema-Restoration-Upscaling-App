@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: 2026 lord007bit
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Manual re-pin probe: scans BtbN monthly releases (2-year retention) and
+# reports, per tag, whether the win64-gpl sidecar carries every filter and
+# encoder FilmSutra's release guard requires, plus the asset SHA-256 digest
+# for pinning. Use when re-pinning scripts/fetch-ffmpeg.ps1 (see its header)
+# or when the current pin fails the libplacebo guard.
+#
+# Trigger: push a `probe-*` tag (workflows are read from the pushed ref), or
+# gh workflow run probe-libplacebo.yml once the file exists on the default branch.
+
+name: probe-libplacebo
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'probe-*'
+
+jobs:
+  probe:
+    name: Scan BtbN monthlies for required sidecar features
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Probe monthly releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $required = @('libplacebo','cas','deblock','hqdn3d','bwdif','eq','noise')
+          $encoders = @('libx264','libx265')
+
+          # Monthly tags = last calendar day of a month (2-year retention).
+          $tags = gh api --paginate 'repos/FFmpeg-Builds/ffmpeg-builds/releases?per_page=100' --jq '.[].tag_name' |
+            Where-Object { $_ -match '^autobuild-(\d{4})-(\d{2})-(\d{2})-' } |
+            Where-Object {
+              $m = [regex]::Match($_, '^autobuild-(\d{4})-(\d{2})-(\d{2})-')
+              $y = [int]$m.Groups[1].Value; $mo = [int]$m.Groups[2].Value; $d = [int]$m.Groups[3].Value
+              $last = [datetime]::DaysInMonth($y, $mo)
+              $d -eq $last
+            } | Select-Object -First 10
+          Write-Host "Probing tags: $($tags -join ', ')"
+
+          $work = Join-Path $env:RUNNER_TEMP 'probe-ff'
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+
+          foreach ($tag in $tags) {
+            try {
+              $rel = gh api "repos/FFmpeg-Builds/ffmpeg-builds/releases/tags/$tag" | ConvertFrom-Json
+              $assets = @($rel.assets | Where-Object { $_.name -match '-win64-gpl-' -and $_.name -notmatch 'shared' })
+              if ($assets.Count -eq 0) {
+                Write-Output "::notice title=probe::$tag :: no win64-gpl asset"
+                continue
+              }
+              $asset = $assets | Select-Object -First 1
+              Write-Output "::notice title=probe::$tag :: asset(s) $(($assets | ForEach-Object name) -join ' ')"
+              $zip = Join-Path $work "$tag.zip"
+              # browser_download_url serves the bytes directly (api asset URL
+              # needs an Accept header and would hand back JSON).
+              & curl.exe -fsSL --retry 2 -o $zip $asset.browser_download_url
+              if ($LASTEXITCODE -ne 0) { throw "download failed (curl exit $LASTEXITCODE)" }
+              $zipLen = (Get-Item $zip).Length
+              Write-Output "::notice title=probe::$tag :: downloaded $([math]::Round($zipLen/1MB)) MB"
+
+              $dest = Join-Path $work $tag
+              if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+              Expand-Archive -Path $zip -DestinationPath $dest -Force
+              $ff = Get-ChildItem -Recurse -Filter 'ffmpeg.exe' $dest | Select-Object -First 1
+              if (-not $ff) { throw 'ffmpeg.exe not found in archive' }
+              $exeSha = (Get-FileHash -Algorithm SHA256 $ff.FullName).Hash.ToLower()
+              $exeVer = (& $ff.FullName -hide_banner -version 2>&1 | Select-Object -First 1)
+              Write-Output "::notice title=probe::$tag :: exe_sha=$exeSha ver=$exeVer"
+
+              $filters = (& $ff.FullName -hide_banner -filters 2>&1 | Out-String) -split '\s+' | Where-Object { $_ -ne '' }
+              $enc = (& $ff.FullName -hide_banner -encoders 2>&1 | Out-String) -split '\s+' | Where-Object { $_ -ne '' }
+              $missing = @($required | Where-Object { $filters -notcontains $_ })
+              $missingEnc = @($encoders | Where-Object { $enc -notcontains $_ })
+              $allPass = ($missing.Count -eq 0) -and ($missingEnc.Count -eq 0)
+              $digest = ("$($asset.digest)" -replace '^sha256:', '')
+
+              if ($allPass) {
+                Write-Output "::notice title=probe::ALLPASS $tag :: $($asset.name) :: sha256=$digest"
+              } else {
+                Write-Output "::notice title=probe::FAIL $tag :: missing filters: [$($missing -join ',')] missing encoders: [$($missingEnc -join ',')] filterTokens=$($filters.Count)"
+              }
+              Remove-Item -Force $zip -ErrorAction SilentlyContinue
+              Remove-Item -Recurse -Force $dest -ErrorAction SilentlyContinue
+            } catch {
+              # Annotations truncate at newlines - collapse to one line.
+              $msg = (($_ | Out-String) -replace '\s+', ' ').Trim()
+              if ($msg.Length -gt 400) { $msg = $msg.Substring(0, 400) }
+              Write-Output "::error title=probe::$tag :: $msg"
+            }
+          }
+          Write-Output '::notice title=probe::scan complete'

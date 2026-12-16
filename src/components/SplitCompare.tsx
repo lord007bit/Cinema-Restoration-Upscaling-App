@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /* Split-screen preview compare (PLAN §4.7) — Phase 4.
  *
  * Two <video> elements share ONE clock: the `before` clip is the master,

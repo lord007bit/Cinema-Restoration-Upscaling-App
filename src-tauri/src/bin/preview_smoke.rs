@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Phase 4 acceptance smoke (Gate 4): frame-aligned preview pair, quick-jump
 //! content scan, capped-VBR estimator + 2.2× disk pre-flight, and the
 //! WebView2 cache-busting contract.

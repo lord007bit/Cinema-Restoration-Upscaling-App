@@ -18,7 +18,7 @@ been started.
 
 | # | Fix | Where | Status |
 |---|-----|-------|--------|
-| 1 | **Permanent FFmpeg pin** — no rolling BtbN URLs | `scripts/fetch-ffmpeg.ps1` | ✅ Pinned to monthly tag `autobuild-2026-11-30-12-45` (BtbN keeps monthly builds **2 years**; dailies die in 14 days) with release-branch asset `ffmpeg-n9.1-7-gb19b76de55-win64-gpl-9.1.zip`. `-PrintHash`/SHA-256 fail-closed flow unchanged — **run `-PrintHash` once on your Windows machine and paste the hash** into `$PinnedSha256`. gyandev rejected: its builds ship no libplacebo (observed directly in Windows CI), BtbN's `scripts.d` includes `50-libplacebo.sh`. |
+| 1 | **Permanent FFmpeg pin** — no rolling BtbN URLs | `scripts/fetch-ffmpeg.ps1` | ✅ Pinned to monthly tag `autobuild-2026-11-30-12-45` (BtbN keeps monthly builds **2 years**; dailies die in 14 days) with release-branch asset `ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip` (8.1 branch — probed ALLPASS for every required filter/encoder; the 9.1-branch monthly assets omit `libplacebo`). `-PrintHash`/SHA-256 fail-closed flow unchanged — **run `-PrintHash` once on your Windows machine and paste the hash** into `$PinnedSha256`. gyandev rejected: its builds ship no libplacebo (observed directly in Windows CI), BtbN's `scripts.d` includes `50-libplacebo.sh`. |
 | 2 | **Strict release feature guard** | `src-tauri/build.rs` | ✅ Release builds (or `FILMSUTRA_STRICT_SIDECAR=1`) hard-fail when a **real** sidecar lacks any required filter/encoder (`libplacebo` first); stub sidecars are detected via `-version` and only tolerated in debug builds with a warning. CI (debug + stubs) unaffected — proven green. |
 | 3 | **Long-GOP seam test** | `src-tauri/src/bin/chunk_smoke.rs` | ✅ See §3. |
 

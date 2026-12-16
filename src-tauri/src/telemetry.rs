@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! FFmpeg `-progress pipe:2` parser (PLAN §3.2) — stderr is the single
 //! telemetry source; the frontend never polls.
 

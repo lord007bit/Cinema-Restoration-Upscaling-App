@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /* Import screen — drag-drop + file picker + probe inventory + resume banner
  * (Phase 5 scope: Import).
  *

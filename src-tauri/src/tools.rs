@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Tool resolution + process helpers shared by probe/encoder/smoke.
 //!
 //! Resolution order (PLAN §3.4):

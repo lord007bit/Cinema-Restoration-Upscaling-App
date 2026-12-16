@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Phase 6 QA harness — multi-aspect / multi-fps / multi-stream matrix.
 //!
 //! Generates tiny synthetic sources (ffmpeg lavfi — zero external assets)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Hardware encoder detection + locked-encoder selection + VBV math
 //! (PLAN §2.5 / §4.5 — Gate-1 patch 2 & 5).
 //!

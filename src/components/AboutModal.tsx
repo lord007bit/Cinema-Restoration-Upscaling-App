@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /* About / System Info modal (Phase 6 fold-in 3).
  *
  * Shows FilmSutra version, GPU/Vulkan status, the locked FFmpeg version +
@@ -76,6 +79,29 @@ export default function AboutModal({ open, onClose }: Props) {
         }}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* GPLv3 Section 7(b) author attribution — must stay user-visible. */}
+        <div
+          className="rounded border px-3 py-2.5 text-sm leading-relaxed"
+          style={{
+            borderColor: "var(--fs-amber)",
+            background: "rgba(232,163,61,0.08)",
+          }}
+        >
+          <span style={{ color: "var(--fs-cream)" }}>
+            Created by lord007bit — Copyright © 2026 lord007bit. Licensed
+            under <span style={{ color: "var(--fs-amber)" }}>GPL-3.0-or-later</span>.
+          </span>{" "}
+          <a
+            href="https://github.com/lord007bit/Cinema-Restoration-Upscaling-App"
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-2"
+            style={{ color: "var(--fs-amber)" }}
+          >
+            github.com/lord007bit/Cinema-Restoration-Upscaling-App
+          </a>
+        </div>
+
         <header className="flex items-center gap-3">
           <img src="/icon.png" alt="" className="h-12 w-12 rounded" />
           <div>

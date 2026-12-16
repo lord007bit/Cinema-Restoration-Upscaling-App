@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 lord007bit
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /* Close-while-encoding prompt (Phase 6 fold-in 2).
  *
  * The backend prevents window close while a job runs and emits
